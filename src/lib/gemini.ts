@@ -6,7 +6,7 @@ export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "Thiếu cấu hình GEMINI_API_KEY trên server để thực hiện OCR cho file PDF scan.",
+      "Missing GEMINI_API_KEY configuration on the server for scanned PDF OCR.",
     );
   }
 

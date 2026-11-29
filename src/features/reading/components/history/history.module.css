@@ -47,8 +47,25 @@
 .headActions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   flex: 0 0 auto;
+  margin-top: 4px;
+}
+
+.clearAllButton {
+  height: 36px;
+  padding: 0 14px;
+  border-color: #e4b5b0;
+  background: #ffffff;
+  color: var(--red);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 32, 48, 0.08);
+}
+
+.clearAllButton:hover:not(:disabled) {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: #8f1b13;
 }
 
 .loading {
@@ -509,7 +526,7 @@
 
   .headActions {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
 
   .stats {

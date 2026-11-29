@@ -75,12 +75,12 @@ export async function parseDocx(buffer: ArrayBuffer): Promise<ExtractedDocument>
       mammoth.convertToHtml({ arrayBuffer: buffer }, options),
     ]);
   } catch {
-    throw new Error("Không đọc được file .docx. File có thể bị hỏng hoặc được bảo vệ bằng mật khẩu.");
+    throw new Error("Unable to read this .docx file. It may be corrupted or password-protected.");
   }
 
   const normalized = normalizeDocumentText(raw.value);
   if (normalized.length < 20) {
-    throw new Error("File .docx không có đủ nội dung văn bản để tạo bài thi.");
+    throw new Error("This .docx file does not contain enough text content to build a test.");
   }
 
   const safeHtml = await sanitizeHtml(html.value);

@@ -26,7 +26,7 @@ export function parseReadingDocument(options: ParseReadingOptions): ParsedTest {
 
   const answerKey = parseAnswerKey(answerKeyParts.keyText);
   if (answerKeyParts.found && !answerKey.found) {
-    warnings.add("Đã tìm thấy mục đáp án nhưng không đọc được câu trả lời nào.");
+    warnings.add("An answer key section was found, but no answers could be parsed.");
   }
 
   const passages: Passage[] = passageDetection.passages.map((draft) => {
@@ -48,7 +48,7 @@ export function parseReadingDocument(options: ParseReadingOptions): ParsedTest {
 
   if (!allQuestions.length) {
     throw new Error(
-      "Không nhận diện được câu hỏi. Hãy kiểm tra file có đánh số câu (1., 2., ...) và tiêu đề Passage rõ ràng.",
+      "No questions could be detected. Make sure questions are numbered (1., 2., ...) with clear Passage headings.",
     );
   }
 
@@ -56,22 +56,22 @@ export function parseReadingDocument(options: ParseReadingOptions): ParsedTest {
 
   if (answerResult.found && !answerResult.complete) {
     warnings.add(
-      `Chỉ tìm thấy đáp án cho ${allQuestions.length - answerResult.missing.length}/${allQuestions.length} câu. Bài làm sẽ chuyển sang chế độ tự chấm.`,
+      `Found answers for ${allQuestions.length - answerResult.missing.length}/${allQuestions.length} questions. The test will switch to self-grading mode.`,
     );
   }
 
   if (!answerResult.found) {
-    warnings.add("Không tìm thấy đáp án trong file. Sau khi nộp bài, bạn sẽ tự chấm từng câu.");
+    warnings.add("No answer key was found in this file. After submitting, you can self-grade each question.");
   }
 
   const emptyPassages = passages.filter((passage) => collectQuestions(passage.groups).length === 0);
   emptyPassages.forEach((passage) => {
-    warnings.add(`Passage ${passage.number} không có câu hỏi và sẽ bị bỏ qua.`);
+    warnings.add(`Passage ${passage.number} has no detected questions and was skipped.`);
   });
 
   const usablePassages = passages.filter((passage) => collectQuestions(passage.groups).length > 0);
   if (!usablePassages.length) {
-    throw new Error("Không có passage nào chứa câu hỏi hợp lệ.");
+    throw new Error("No passage contains valid questions.");
   }
 
   const totalQuestions = usablePassages.flatMap((passage) => collectQuestions(passage.groups)).length;
@@ -99,4 +99,114 @@ export function getTestQuestions(test: ParsedTest, selectedPassageIds: string[])
 
 export function getPassageQuestions(passage: Passage): Question[] {
   return collectQuestions(passage.groups).sort((a, b) => a.number - b.number);
+}
+
+function stripExtension(fileName: string) {
+  return fileName.replace(/\.[^.]+$/, "").trim() || fileName;
+}
+
+function isGenericPassageTitle(title: string) {
+  return !title.trim() || /^(?:reading\s+)?passage\s+\d+$/i.test(title.trim());
+}
+
+export function mergeParsedTests(tests: ParsedTest[]): ParsedTest {
+  if (tests.length === 0) {
+    throw new Error("At least 1 test is required to merge.");
+  }
+  if (tests.length === 1) {
+    return tests[0]!;
+  }
+
+  let passageCounter = 0;
+  let maxQuestionNumber = 0;
+  const mergedPassages: Passage[] = [];
+  const mergedWarnings = new Set<string>();
+
+  tests.forEach((sourceTest) => {
+    const sourceNumbers = sourceTest.passages
+      .flatMap((passage) => collectQuestions(passage.groups))
+      .map((question) => question.number);
+    const minSourceNumber = sourceNumbers.length ? Math.min(...sourceNumbers) : 1;
+    const needsRenumber = minSourceNumber <= maxQuestionNumber;
+    let nextQuestionNumber = maxQuestionNumber + 1;
+
+    sourceTest.warnings.forEach((warning) => {
+      mergedWarnings.add(`[${sourceTest.fileName}] ${warning}`);
+    });
+
+    sourceTest.passages.forEach((passage) => {
+      passageCounter += 1;
+      const newPassageId = `passage-${passageCounter}`;
+
+      const newGroups: QuestionGroup[] = passage.groups.map((group, groupIndex) => {
+        const newGroupId = `${newPassageId}-group-${groupIndex + 1}`;
+        const orderedQuestions = [...group.questions].sort((a, b) => a.number - b.number);
+        const newQuestions: Question[] = orderedQuestions.map((question) => {
+          const assignedNumber = needsRenumber ? nextQuestionNumber : question.number;
+          if (needsRenumber) {
+            nextQuestionNumber += 1;
+          }
+          maxQuestionNumber = Math.max(maxQuestionNumber, assignedNumber);
+          return {
+            ...question,
+            id: `${newPassageId}-q-${assignedNumber}`,
+            number: assignedNumber,
+            groupId: newGroupId,
+            options: question.options.map((opt) => ({ ...opt })),
+            answer: question.answer ? [...question.answer] : undefined,
+          };
+        });
+
+        const rangeStart = newQuestions[0]?.number ?? group.rangeStart;
+        const rangeEnd = newQuestions[newQuestions.length - 1]?.number ?? group.rangeEnd;
+
+        return {
+          ...group,
+          id: newGroupId,
+          rangeStart,
+          rangeEnd,
+          options: group.options.map((opt) => ({ ...opt })),
+          questions: newQuestions,
+        };
+      });
+
+      const resolvedTitle = isGenericPassageTitle(passage.title)
+        ? stripExtension(sourceTest.fileName)
+        : passage.title;
+
+      mergedPassages.push({
+        ...passage,
+        id: newPassageId,
+        number: passageCounter,
+        title: resolvedTitle,
+        groups: newGroups,
+      });
+    });
+  });
+
+  if (mergedPassages.length > 3) {
+    mergedWarnings.add(
+      `Merged test contains ${mergedPassages.length} passages. You can select which passages to practice before starting.`,
+    );
+  }
+
+  const totalQuestions = mergedPassages.flatMap((passage) => collectQuestions(passage.groups)).length;
+  const firstBase = stripExtension(tests[0]!.fileName);
+  const secondBase = stripExtension(tests[1]!.fileName);
+  const mergedFileName =
+    tests.length === 2
+      ? `${firstBase} + ${secondBase}`
+      : `Merged ${tests.length} tests (${firstBase} + ${tests.length - 1} more)`;
+
+  return {
+    id: uid("test"),
+    fileName: mergedFileName,
+    fileType: tests[0]!.fileType,
+    passages: mergedPassages,
+    totalQuestions,
+    answerKeyFound: tests.some((test) => test.answerKeyFound),
+    completeAnswerKey: tests.every((test) => test.completeAnswerKey),
+    warnings: Array.from(mergedWarnings),
+    parsedAt: Date.now(),
+  };
 }

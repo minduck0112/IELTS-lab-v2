@@ -159,7 +159,7 @@ export function detectPassages(text: string): PassageDetection {
           questionText: questionLines.join("\n"),
         },
       ],
-      warnings: ["Không tìm thấy tiêu đề Passage. Đã coi toàn bộ file là một passage."],
+      warnings: ["No Passage heading found. Treated the entire document as a single passage."],
     };
   }
 
@@ -175,10 +175,10 @@ export function detectPassages(text: string): PassageDetection {
     const bodyText = bodyLines.join("\n").trim();
 
     if (!bodyText) {
-      warnings.push(`Passage ${heading.number} không có nội dung đọc.`);
+      warnings.push(`Passage ${heading.number} has no reading body text.`);
     }
     if (!questionLines.length) {
-      warnings.push(`Không tìm thấy câu hỏi cho Passage ${heading.number}.`);
+      warnings.push(`No questions were detected for Passage ${heading.number}.`);
     }
 
     const inferredTitle = heading.title || inferTitle(bodyText);
@@ -196,7 +196,7 @@ export function detectPassages(text: string): PassageDetection {
   });
 
   if (drafts.length > 3) {
-    warnings.push(`Phát hiện ${drafts.length} passages. Bạn sẽ chọn các passage muốn làm trước khi bắt đầu.`);
+    warnings.push(`Detected ${drafts.length} passages. You can choose which passages to practice before starting.`);
   }
 
   return { passages: drafts, warnings };

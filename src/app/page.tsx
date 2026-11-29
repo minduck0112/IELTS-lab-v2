@@ -1,5 +1,5 @@
-import { UploadScreen } from "@/features/reading/components/upload/upload-screen";
+import { HomeScreen } from "@/components/home/home-screen";
 
 export default function HomePage() {
-  return <UploadScreen />;
+  return <HomeScreen />;
 }

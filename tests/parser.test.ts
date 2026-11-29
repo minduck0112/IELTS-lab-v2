@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import mammoth from "mammoth";
-import { parseReadingDocument } from "@/lib/parser/parse-reading";
+import { mergeParsedTests, parseReadingDocument } from "@/lib/parser/parse-reading";
 import { parseAnswerKey, splitAnswerKey } from "@/lib/parser/answer-key";
 import { cleanWordText } from "@/lib/parser/legacy-doc";
 import { detectPassages } from "@/lib/parser/passage-detector";
@@ -416,6 +416,74 @@ describe("parser regression fixes", () => {
       expect(q.prompt).not.toMatch(/Kỹ năng IELTS kiểm tra|Vị trí câu trong đoạn|Đáp án:/i);
       expect(q.officialExplanation).toBeTruthy();
     });
+  });
+
+  it("merges multiple uploaded tests into sequential Parts and prevents question number collisions", () => {
+    const testA = parseReadingDocument({
+      text: [
+        "READING PASSAGE 1",
+        "Passage Alpha",
+        "Alpha body paragraph.",
+        "Questions 1–2",
+        "1. Alpha statement one.",
+        "2. Alpha statement two.",
+        "Answer key",
+        "1. TRUE",
+        "2. FALSE",
+      ].join("\n"),
+      html: "",
+      fileType: "pdf",
+      fileName: "alpha.pdf",
+    });
+
+    const testB = parseReadingDocument({
+      text: [
+        "READING PASSAGE 1",
+        "Passage Beta",
+        "Beta body paragraph.",
+        "Questions 1–2",
+        "1. Beta statement one.",
+        "2. Beta statement two.",
+        "Answer key",
+        "1. NOT GIVEN",
+        "2. TRUE",
+      ].join("\n"),
+      html: "",
+      fileType: "docx",
+      fileName: "beta.docx",
+    });
+
+    const testC = parseReadingDocument({
+      text: [
+        "READING PASSAGE 3",
+        "Passage Gamma",
+        "Gamma body paragraph.",
+        "Questions 5–6",
+        "5. Gamma statement one.",
+        "6. Gamma statement two.",
+      ].join("\n"),
+      html: "",
+      fileType: "pdf",
+      fileName: "gamma.pdf",
+    });
+
+    const merged = mergeParsedTests([testA, testB, testC]);
+    expect(merged.passages).toHaveLength(3);
+    expect(merged.passages.map((p) => p.number)).toEqual([1, 2, 3]);
+    expect(merged.passages.map((p) => p.id)).toEqual(["passage-1", "passage-2", "passage-3"]);
+    expect(merged.totalQuestions).toBe(6);
+    expect(merged.answerKeyFound).toBe(true);
+    expect(merged.completeAnswerKey).toBe(false);
+
+    const allQs = merged.passages.flatMap((p) => p.groups.flatMap((g) => g.questions));
+    // testB overlapped Q1..2 -> renumbered to Q3..4; testC started at 5 > 4 -> preserved Q5..6
+    expect(allQs.map((q) => q.number)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(allQs[2]?.answer).toEqual(["NOT GIVEN"]);
+    expect(allQs[3]?.answer).toEqual(["TRUE"]);
+    expect(merged.passages[1]?.groups[0]?.rangeStart).toBe(3);
+    expect(merged.passages[1]?.groups[0]?.rangeEnd).toBe(4);
+    expect(merged.passages[2]?.groups[0]?.rangeStart).toBe(5);
+    expect(merged.passages[2]?.groups[0]?.rangeEnd).toBe(6);
   });
 });
 

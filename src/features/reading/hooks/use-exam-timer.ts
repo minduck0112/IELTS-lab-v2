@@ -48,6 +48,6 @@ export function useExamTimer({ startedAt, durationSeconds, active, onExpire }: U
   return {
     remaining,
     isWarning: remaining <= 5 * 60,
-    isCritical: remaining <= 60,
+    isCritical: remaining < 60,
   };
 }

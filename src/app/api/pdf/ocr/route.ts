@@ -35,15 +35,15 @@ function getErrorMessage(error: unknown, status: number): string {
     return raw;
   }
   if (status === 429) {
-    return "Hệ thống OCR đang tạm quá tải. Vui lòng thử lại sau ít phút.";
+    return "The OCR service is temporarily busy. Please try again in a few minutes.";
   }
   if (status === 403 || status === 401) {
-    return "Không thể xác thực dịch vụ OCR trên server. Vui lòng kiểm tra cấu hình.";
+    return "Unable to authenticate the OCR service on the server. Please check configuration.";
   }
   if (status === 413 || /payload|too large|size/i.test(raw)) {
-    return "Dữ liệu PDF scan vượt quá giới hạn gửi OCR. Hãy thử nén hoặc chia nhỏ file.";
+    return "The scanned PDF exceeds the OCR upload limit. Try compressing or splitting the file.";
   }
-  return raw || "Không thể nhận dạng chữ từ file PDF scan. Vui lòng thử lại.";
+  return raw || "Unable to recognize text from the scanned PDF. Please try again.";
 }
 
 export async function POST(req: NextRequest) {
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     formData = await req.formData();
   } catch {
     return NextResponse.json(
-      { error: "Dữ liệu tải lên không hợp lệ hoặc vượt quá kích thước cho phép." },
+      { error: "Invalid upload payload or file size exceeds the allowed limit." },
       { status: 400 },
     );
   }
@@ -77,14 +77,14 @@ export async function POST(req: NextRequest) {
       const isPdfMime =
         pdfFile.type === "application/pdf" || pdfFile.name.toLowerCase().endsWith(".pdf");
       if (!isPdfMime) {
-        return NextResponse.json({ error: "Chỉ chấp nhận file PDF." }, { status: 400 });
+        return NextResponse.json({ error: "Only PDF files are accepted." }, { status: 400 });
       }
       if (pdfFile.size === 0) {
-        return NextResponse.json({ error: "File PDF rỗng." }, { status: 400 });
+        return NextResponse.json({ error: "The PDF file is empty." }, { status: 400 });
       }
       if (pdfFile.size > MAX_UPLOAD_BYTES) {
         return NextResponse.json(
-          { error: `File vượt quá ${MAX_UPLOAD_MB} MB.` },
+          { error: `File exceeds ${MAX_UPLOAD_MB} MB.` },
           { status: 413 },
         );
       }
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     } else if (imageEntries.length > 0) {
       if (imageEntries.length > MAX_BATCH_IMAGES) {
         return NextResponse.json(
-          { error: `Mỗi lượt OCR chỉ nhận tối đa ${MAX_BATCH_IMAGES} trang.` },
+          { error: `Each OCR batch accepts up to ${MAX_BATCH_IMAGES} pages.` },
           { status: 400 },
         );
       }
@@ -112,14 +112,14 @@ export async function POST(req: NextRequest) {
         const mime = img.type === "image/jpg" ? "image/jpeg" : img.type;
         if (!ALLOWED_IMAGE_TYPES.has(img.type)) {
           return NextResponse.json(
-            { error: "Định dạng ảnh trang PDF không được hỗ trợ." },
+            { error: "Unsupported PDF page image format." },
             { status: 400 },
           );
         }
         totalBytes += img.size;
         if (totalBytes > MAX_BATCH_IMAGE_BYTES) {
           return NextResponse.json(
-            { error: "Tổng dung lượng ảnh trong lượt OCR quá lớn." },
+            { error: "Total image size in this OCR batch is too large." },
             { status: 413 },
           );
         }
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
       });
     } else {
       return NextResponse.json(
-        { error: "Không tìm thấy file PDF hoặc ảnh trang để nhận dạng." },
+        { error: "No PDF file or page images found for text recognition." },
         { status: 400 },
       );
     }
@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
     const text = (response.text ?? "").trim();
     if (!text) {
       return NextResponse.json(
-        { error: "Dịch vụ OCR không trích xuất được văn bản từ các trang này." },
+        { error: "The OCR service could not extract text from these pages." },
         { status: 502 },
       );
     }

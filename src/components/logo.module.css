@@ -3,6 +3,14 @@
   align-items: center;
   min-width: 0;
   line-height: 1;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.logo:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
 }
 
 .text {
@@ -15,16 +23,25 @@
 .wordmark {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 6px;
   font-family: "Helvetica Neue", Arial, var(--font-sans);
   line-height: 1;
   white-space: nowrap;
 }
 
+.boldWordmark {
+  font-family: var(--font-bold);
+}
+
+.boldWordmark .ieltsMark,
+.boldWordmark .labMark {
+  font-weight: 900;
+}
+
 .ieltsMark {
   color: #e31837;
   font-family: inherit;
-  font-size: 22px;
+  font-size: 27px;
   font-weight: 900;
   letter-spacing: -0.045em;
   line-height: 1;
@@ -33,10 +50,18 @@
 .labMark {
   color: var(--navy-deep);
   font-family: inherit;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1;
+}
+
+.labMarkInverted {
+  color: #ffffff;
+}
+
+.allWhiteMark {
+  color: #ffffff;
 }
 
 .logoExam .examWordmark {

@@ -556,8 +556,8 @@ function inferPlaceholder(type: QuestionType, instruction: string) {
   if (/ONE WORD AND\/OR A NUMBER/i.test(instruction)) return "ONE WORD AND/OR A NUMBER";
   if (/ONE WORD ONLY/i.test(instruction)) return "ONE WORD ONLY";
   if (/TWO WORDS/i.test(instruction)) return "NO MORE THAN TWO WORDS";
-  if (type === "short_answer") return "Câu trả lời ngắn";
-  return "Điền từ còn thiếu";
+  if (type === "short_answer") return "Short answer";
+  return "Fill in the blank";
 }
 
 function normalizePrompt(lines: string[], number: number) {
@@ -747,7 +747,7 @@ function parseChunk(
     const expected = chunk.rangeEnd - (chunk.rangeStart ?? questions[0].number) + 1;
     if (expected > questions.length) {
       warnings.push(
-        `Nhóm câu ${rangeStart}–${rangeEnd} có ${questions.length}/${expected} câu được nhận diện.`,
+        `Questions ${rangeStart}–${rangeEnd}: detected ${questions.length}/${expected} items.`,
       );
     }
   }
@@ -778,13 +778,13 @@ export function detectQuestions(text: string, passageNumber: number): QuestionDe
   });
 
   if (!groups.length) {
-    warnings.push(`Không nhận diện được câu hỏi cho Passage ${passageNumber}.`);
+    warnings.push(`No questions were detected for Passage ${passageNumber}.`);
   }
 
   const seen = new Set<number>();
   groups.flatMap((group) => group.questions).forEach((question) => {
     if (seen.has(question.number)) {
-      warnings.push(`Số câu ${question.number} bị trùng. Kiểm tra lại file gốc.`);
+      warnings.push(`Duplicate question number ${question.number} detected. Check the source file.`);
     }
     seen.add(question.number);
   });

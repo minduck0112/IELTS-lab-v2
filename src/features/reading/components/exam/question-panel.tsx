@@ -22,7 +22,7 @@ export function QuestionPanel({
   onActive,
 }: QuestionPanelProps) {
   return (
-    <section className={styles.questionsPane} aria-label="Câu hỏi">
+    <section className={styles.questionsPane} aria-label="Questions">
       <div className={styles.questionsScroll}>
         {passage.groups.map((group) => {
           const showOptions =
@@ -42,7 +42,7 @@ export function QuestionPanel({
                 )}
                 {showOptions && (
                   <div className={styles.optionReference}>
-                    <div className={styles.optionReferenceTitle}>Đáp án lựa chọn</div>
+                    <div className={styles.optionReferenceTitle}>Answer options</div>
                     <div className={styles.optionReferenceGrid}>
                       {group.options.map((option) => (
                         <div key={option.value} className={styles.optionReferenceRow}>

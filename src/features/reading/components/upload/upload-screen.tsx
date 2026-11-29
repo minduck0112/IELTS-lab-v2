@@ -1,27 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
-  Clock3,
-  Download,
-  FileText,
   Highlighter,
   History,
-  Laptop,
   Loader2,
-  LockKeyhole,
+  PenLine,
   PlayCircle,
-  ShieldCheck,
-  Sparkles,
-  TimerReset,
   TriangleAlert,
   UploadCloud,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/logo";
 import { SiteHeader } from "@/components/site-header";
 import { extractDocument } from "@/lib/parser/document";
 import { getTestQuestions, parseReadingDocument } from "@/lib/parser/parse-reading";
@@ -29,37 +25,41 @@ import type { ParsedTest } from "@/lib/types";
 import { useExamStore } from "@/features/reading/store/exam-store";
 import { formatDuration } from "@/lib/utils";
 import { Dropzone } from "./dropzone";
+import { MultiFilePanel, type MultiFileMode } from "./multi-file-panel";
 import { ParsePreview } from "./parse-preview";
 import styles from "./upload.module.css";
 
-type Phase = "idle" | "parsing" | "preview";
+type Phase = "idle" | "parsing" | "preview" | "multi";
 
-const STATS = [
-  { value: "14", label: "dạng câu hỏi" },
-  { value: "20'", label: "mỗi passage" },
-  { value: "3", label: "passages mỗi đề" },
-  { value: "100%", label: "xử lý trên máy" },
-];
-
-const QUESTION_TYPES = [
-  "Multiple choice",
-  "True / False / Not Given",
-  "Yes / No / Not Given",
-  "Matching headings",
-  "Matching information",
-  "Matching features",
-  "Matching sentence endings",
-  "Sentence completion",
-  "Summary completion",
-  "Notes completion",
-  "Table completion",
-  "Diagram labelling",
-  "Short answer",
-  "Chọn nhiều đáp án",
+const STEPS = [
+  {
+    number: "01",
+    icon: UploadCloud,
+    title: "Upload Word or PDF",
+    description:
+      "Supports .doc, .docx, and .pdf files with automatic column ordering and OCR for scanned pages.",
+  },
+  {
+    number: "02",
+    icon: BookOpenCheck,
+    title: "Review test structure",
+    description:
+      "Inspect detected passages, question counts, and answer keys, or combine multiple files into one test.",
+  },
+  {
+    number: "03",
+    icon: Highlighter,
+    title: "Practice & score",
+    description:
+      "Timed split view with highlighting and notes. Auto-grades with keys or switches to self-review.",
+  },
 ];
 
 export function UploadScreen() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isReadingView = searchParams.get("skill") === "reading";
+
   const hydrated = useExamStore((state) => state.hydrated);
   const currentTest = useExamStore((state) => state.test);
   const submittedAt = useExamStore((state) => state.submittedAt);
@@ -72,38 +72,105 @@ export function UploadScreen() {
     : 0;
 
   const [phase, setPhase] = useState<Phase>("idle");
-  const [stage, setStage] = useState<"parsing" | "ocr">("parsing");
-  const [parsed, setParsed] = useState<ParsedTest | null>(null);
+  const [parseProgress, setParseProgress] = useState<{
+    current: number;
+    total: number;
+    fileName: string;
+    stage: "parsing" | "ocr";
+  } | null>(null);
+  const [uploadedTests, setUploadedTests] = useState<ParsedTest[]>([]);
+  const [selectedMergeIds, setSelectedMergeIds] = useState<string[]>([]);
+  const [multiMode, setMultiMode] = useState<MultiFileMode>("merge");
+  const [inspectingTest, setInspectingTest] = useState<ParsedTest | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [fileErrors, setFileErrors] = useState<Array<{ fileName: string; message: string }>>([]);
 
-  const handleFile = async (file: File) => {
+  const openReading = () => {
+    router.push("/practice?skill=reading", { scroll: false });
+  };
+
+  const backToSkills = () => {
+    router.push("/practice", { scroll: false });
+  };
+
+  const handleFiles = async (files: File[], append = false) => {
+    if (!files.length) return;
     setError(null);
-    setStage("parsing");
-    setPhase("parsing");
-    setParsed(null);
-
-    try {
-      const document = await extractDocument(file, {
-        onStageChange: (nextStage) => setStage(nextStage),
-      });
-      const test = parseReadingDocument({ ...document, fileName: file.name });
-      setParsed(test);
-      setSelectedIds(test.passages.map((passage) => passage.id));
-      setPhase("preview");
-    } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : "Không thể đọc file. Vui lòng thử lại.";
-      setError(message);
-      setPhase("idle");
+    if (!append) {
+      setFileErrors([]);
     }
+    setPhase("parsing");
+
+    const baseTests = append ? [...uploadedTests] : [];
+    const baseMergeIds = append ? [...selectedMergeIds] : [];
+    const batchErrors: Array<{ fileName: string; message: string }> = append ? [...fileErrors] : [];
+
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index]!;
+      setParseProgress({
+        current: index + 1,
+        total: files.length,
+        fileName: file.name,
+        stage: "parsing",
+      });
+
+      try {
+        const document = await extractDocument(file, {
+          onStageChange: (nextStage) =>
+            setParseProgress((prev) => (prev ? { ...prev, stage: nextStage } : prev)),
+        });
+        const test = parseReadingDocument({ ...document, fileName: file.name });
+        baseTests.push(test);
+        baseMergeIds.push(test.id);
+      } catch (cause) {
+        const message =
+          cause instanceof Error ? cause.message : "Unable to read file. Please try again.";
+        batchErrors.push({ fileName: file.name, message });
+      }
+    }
+
+    setParseProgress(null);
+    setUploadedTests(baseTests);
+    setSelectedMergeIds(baseMergeIds);
+    setFileErrors(batchErrors);
+
+    if (baseTests.length === 0) {
+      setInspectingTest(null);
+      setSelectedIds([]);
+      setError(
+        batchErrors.length === 1
+          ? batchErrors[0]!.message
+          : batchErrors.map((e) => `${e.fileName}: ${e.message}`).join(" · "),
+      );
+      setPhase("idle");
+      return;
+    }
+
+    if (baseTests.length === 1) {
+      const only = baseTests[0]!;
+      setInspectingTest(only);
+      setSelectedIds(only.passages.map((passage) => passage.id));
+      setPhase("preview");
+      if (batchErrors.length > 0) {
+        setError(batchErrors.map((e) => `${e.fileName}: ${e.message}`).join(" · "));
+      }
+      return;
+    }
+
+    setInspectingTest(null);
+    setPhase("multi");
   };
 
   const reset = () => {
     setPhase("idle");
-    setParsed(null);
+    setUploadedTests([]);
+    setSelectedMergeIds([]);
+    setInspectingTest(null);
     setSelectedIds([]);
     setError(null);
+    setFileErrors([]);
+    setParseProgress(null);
   };
 
   const togglePassage = (passageId: string) => {
@@ -114,310 +181,413 @@ export function UploadScreen() {
     );
   };
 
-  const start = () => {
-    if (!parsed || !selectedIds.length) return;
-    beginTest(parsed, selectedIds);
+  const startInspecting = () => {
+    if (!inspectingTest || !selectedIds.length) return;
+    beginTest(inspectingTest, selectedIds);
+    router.push("/exam");
+  };
+
+  const handleToggleMerge = (testId: string) => {
+    setSelectedMergeIds((current) =>
+      current.includes(testId) ? current.filter((id) => id !== testId) : [...current, testId],
+    );
+  };
+
+  const handleMoveTest = (testId: string, direction: "up" | "down") => {
+    setUploadedTests((current) => {
+      const index = current.findIndex((item) => item.id === testId);
+      if (index < 0) return current;
+      const targetIndex = direction === "up" ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= current.length) return current;
+      const copy = [...current];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(targetIndex, 0, moved!);
+      return copy;
+    });
+  };
+
+  const handleRemoveTest = (testId: string) => {
+    const nextTests = uploadedTests.filter((item) => item.id !== testId);
+    const nextMergeIds = selectedMergeIds.filter((id) => id !== testId);
+    setUploadedTests(nextTests);
+    setSelectedMergeIds(nextMergeIds);
+
+    if (nextTests.length === 0) {
+      reset();
+      return;
+    }
+    if (nextTests.length === 1) {
+      const only = nextTests[0]!;
+      setInspectingTest(only);
+      setSelectedIds(only.passages.map((p) => p.id));
+      setPhase("preview");
+    }
+  };
+
+  const handleInspectTest = (test: ParsedTest) => {
+    setInspectingTest(test);
+    setSelectedIds(test.passages.map((p) => p.id));
+    setPhase("preview");
+  };
+
+  const handleStartSingle = (test: ParsedTest) => {
+    if (test.passages.length > 3) {
+      handleInspectTest(test);
+      return;
+    }
+    beginTest(
+      test,
+      test.passages.map((p) => p.id),
+    );
+    router.push("/exam");
+  };
+
+  const handleStartMerged = (merged: ParsedTest) => {
+    beginTest(
+      merged,
+      merged.passages.map((p) => p.id),
+    );
     router.push("/exam");
   };
 
   const hasActiveExam = hydrated && currentTest && !submittedAt;
 
   return (
-    <>
-      <SiteHeader active="home" />
-      <main>
-        <section className={styles.hero}>
+    <div className={styles.pageRoot}>
+      <SiteHeader active="practice" />
+
+      <main className={styles.main}>
+        <section className={styles.practiceSection}>
           <div className="page-shell">
-            <div className={styles.heroCard}>
-              <span className={styles.heroGlowA} aria-hidden="true" />
-              <span className={styles.heroGlowB} aria-hidden="true" />
-              <span className={styles.heroGrid} aria-hidden="true" />
-
-              <div className={styles.heroCopy}>
-                <div className={styles.eyebrow}>
-                  <span className={styles.eyebrowDot} />
-                  IELTS Reading · Computer-based
-                </div>
-                <h1>
-                  Luyện Reading
-                  <br />
-                  <span className={styles.heroAccent}>như thi thật.</span>
-                </h1>
-                <p className={styles.lede}>
-                  Tải file Word hoặc PDF của bạn lên. Hệ thống tự nhận diện passage, câu hỏi và
-                  đáp án — kể cả PDF nhiều cột hoặc file scan — rồi dựng thành bài thi IELTS
-                  trên máy tính.
-                </p>
-
-                <div className={styles.heroActions}>
-                  <a className={styles.primaryCta} href="#bat-dau">
-                    <UploadCloud size={18} strokeWidth={2.1} />
-                    Tải file của bạn
-                  </a>
-                  <a
-                    className={styles.ghostCta}
-                    href="/samples/ielts-reading-demo.docx"
-                    download
-                  >
-                    <Download size={16} />
-                    Bài mẫu
-                  </a>
+            {!isReadingView ? (
+              <div className={styles.skillsView}>
+                <div className={styles.practiceHeader}>
+                  <div>
+                    <p className={styles.eyebrow}>Practice skills</p>
+                    <h1>Choose a skill to practice</h1>
+                    <p className={styles.practiceLede}>
+                      Select a module below to upload your test materials and begin a timed session.
+                    </p>
+                  </div>
                 </div>
 
-                <ul className={styles.heroPoints}>
-                  <li>
-                    <CheckCircle2 size={16} />
-                    Word, PDF &amp; OCR scan
-                  </li>
-                  <li>
-                    <CheckCircle2 size={16} />
-                    Chấm điểm tự động
-                  </li>
-                  <li>
-                    <CheckCircle2 size={16} />
-                    Lưu lịch sử trên máy
-                  </li>
-                </ul>
-              </div>
-
-              <div className={styles.heroPanelWrap}>
-                <div className={`${styles.floatChip} ${styles.floatChipTop}`}>
-                  <Clock3 size={14} />
-                  20 phút mỗi passage
-                </div>
-
-                <div className={styles.uploadPanel} id="bat-dau">
-                  <div className={styles.panelTop}>
-                    <div>
-                      <span className={styles.panelKicker}>Bắt đầu</span>
-                      <h2>Tạo bài thi từ Word / PDF</h2>
+                {hasActiveExam && (
+                  <div className={styles.resumeBanner}>
+                    <div className={styles.resumeIcon}>
+                      <PlayCircle size={20} />
                     </div>
-                    <span className={styles.panelBadge}>
-                      <LockKeyhole size={13} />
-                      Word · PDF
-                    </span>
+                    <div className={styles.resumeInfo}>
+                      <strong>Reading test in progress</strong>
+                      <span>
+                        {currentTest.fileName} · {formatDuration(durationSeconds)}
+                      </span>
+                    </div>
+                    <Button variant="brand" size="sm" onClick={() => router.push("/exam")}>
+                      Resume Reading
+                    </Button>
+                  </div>
+                )}
+
+                {hydrated && currentTest && submittedAt && (
+                  <div className={styles.submittedBanner}>
+                    <div className={styles.submittedIcon}>
+                      <CheckCircle2 size={19} />
+                    </div>
+                    <div>
+                      <strong>
+                        Latest Reading test submitted: {currentScore}/{currentTotal}
+                      </strong>
+                      <span>Review your answers or open attempt history.</span>
+                    </div>
+                    <div className={styles.submittedActions}>
+                      <button type="button" onClick={() => router.push("/review")}>
+                        Review
+                      </button>
+                      <button type="button" onClick={() => router.push("/history")}>
+                        <History size={14} />
+                        History
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className={styles.skillGrid}>
+                  <button
+                    type="button"
+                    className={styles.skillCard}
+                    onClick={openReading}
+                  >
+                    <div className={styles.skillCardTop}>
+                      <span className={styles.skillIcon}>
+                        <BookOpenCheck size={24} strokeWidth={1.9} />
+                      </span>
+                      <span className={styles.skillMeta}>Academic &amp; General Training</span>
+                    </div>
+                    <div className={styles.skillBody}>
+                      <h2>Reading</h2>
+                      <p>
+                        Upload any .doc, .docx, or .pdf reading test. Automatically detects
+                        passages, questions, and answer keys for a timed split-screen exam.
+                      </p>
+                    </div>
+                    <div className={styles.skillFooter}>
+                      <span>Upload &amp; start Reading</span>
+                      <ArrowRight size={17} strokeWidth={2.2} />
+                    </div>
+                  </button>
+
+                  <div
+                    className={`${styles.skillCard} ${styles.skillCardDisabled}`}
+                    aria-disabled="true"
+                  >
+                    <div className={styles.skillCardTop}>
+                      <span className={`${styles.skillIcon} ${styles.skillIconMuted}`}>
+                        <PenLine size={24} strokeWidth={1.9} />
+                      </span>
+                      <span className={styles.comingSoonLabel}>Coming soon</span>
+                    </div>
+                    <div className={styles.skillBody}>
+                      <h2>Writing</h2>
+                      <p>
+                        Timed Task 1 and Task 2 practice workspace with live word counter, prompt
+                        upload, and structured self-review is currently in development.
+                      </p>
+                    </div>
+                    <div className={`${styles.skillFooter} ${styles.skillFooterMuted}`}>
+                      <span>Available in a future update</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.readingView}>
+                <div className={styles.readingTopBar}>
+                  <button type="button" className={styles.backToSkills} onClick={backToSkills}>
+                    <ArrowLeft size={15} />
+                    <span>Back to skills</span>
+                  </button>
+                </div>
+
+                <div className={styles.heroLayout}>
+                  <div className={styles.heroCopy}>
+                    <p className={styles.eyebrow}>IELTS Reading · Computer-based practice</p>
+                    <h1>
+                      Practice IELTS Reading{" "}
+                      <span className={styles.heroAccent}>like test day.</span>
+                    </h1>
+                    <p className={styles.lede}>
+                      Upload your Word or PDF reading test. IELTS Lab detects passages, questions,
+                      and answer keys—including multi-column layouts and scanned PDFs—and turns
+                      them into a timed computer-based exam.
+                    </p>
+
+                    <ul className={styles.heroPoints}>
+                      <li>
+                        <CheckCircle2 size={16} />
+                        Word, PDF &amp; OCR scan
+                      </li>
+                      <li>
+                        <CheckCircle2 size={16} />
+                        Automatic scoring
+                      </li>
+                      <li>
+                        <CheckCircle2 size={16} />
+                        Saved privately on your device
+                      </li>
+                    </ul>
                   </div>
 
-                  {hasActiveExam && (
-                    <div className={styles.resumeCard}>
-                      <div className={styles.resumeIcon}>
-                        <PlayCircle size={20} />
+                  <div className={styles.heroPanelWrap}>
+                    <div className={styles.uploadPanel} id="upload-panel">
+                      <div className={styles.panelTop}>
+                        <div>
+                          <span className={styles.panelKicker}>Test builder</span>
+                          <h2>Create a test from Word or PDF</h2>
+                        </div>
+                        <span className={styles.panelFormat}>Word · PDF</span>
                       </div>
-                      <div className={styles.resumeInfo}>
-                        <strong>Bạn có bài đang làm</strong>
-                        <span>
-                          {currentTest.fileName} · {formatDuration(durationSeconds)}
-                        </span>
-                      </div>
-                      <Button size="sm" onClick={() => router.push("/exam")}>
-                        Tiếp tục
-                      </Button>
-                    </div>
-                  )}
 
-                  {hydrated && currentTest && submittedAt && (
-                    <div className={styles.submittedCard}>
-                      <div className={styles.submittedIcon}>
-                        <CheckCircle2 size={19} />
-                      </div>
-                      <div>
-                        <strong>
-                          Bài gần nhất đã nộp: {currentScore}/{currentTotal}
-                        </strong>
-                        <span>Xem lại đáp án hoặc mở lịch sử.</span>
-                      </div>
-                      <div className={styles.submittedActions}>
-                        <button onClick={() => router.push("/review")}>Xem lại</button>
-                        <button onClick={() => router.push("/history")}>
-                          <History size={14} />
-                          Lịch sử
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {phase === "parsing" && (
-                    <div className={styles.parsing}>
-                      <div className={styles.parsingIcon}>
-                        <Loader2 size={26} className={styles.spin} />
-                      </div>
-                      <strong>
-                        {stage === "ocr"
-                          ? "Đang nhận dạng chữ (OCR) từ file PDF scan..."
-                          : "Đang đọc cấu trúc bài thi..."}
-                      </strong>
-                      <span>
-                        {stage === "ocr"
-                          ? "Trích xuất văn bản, câu hỏi và đáp án từ các trang ảnh."
-                          : "Nhận diện passage, câu hỏi, dạng câu và đáp án."}
-                      </span>
-                      <div className={styles.parsingBar}>
-                        <span />
-                      </div>
-                    </div>
-                  )}
-
-                  {phase === "idle" && (
-                    <>
-                      <Dropzone onFile={handleFile} disabled={!hydrated} />
-                      {error && (
-                        <div className={styles.error} role="alert">
-                          <TriangleAlert size={17} />
-                          <span>{error}</span>
+                      {hasActiveExam && (
+                        <div className={styles.resumeCard}>
+                          <div className={styles.resumeIcon}>
+                            <PlayCircle size={20} />
+                          </div>
+                          <div className={styles.resumeInfo}>
+                            <strong>Test in progress</strong>
+                            <span>
+                              {currentTest.fileName} · {formatDuration(durationSeconds)}
+                            </span>
+                          </div>
+                          <Button variant="brand" size="sm" onClick={() => router.push("/exam")}>
+                            Resume
+                          </Button>
                         </div>
                       )}
-                      <div className={styles.panelFoot}>
-                        <span>Chưa có file? </span>
-                        <a href="/samples/ielts-reading-demo.docx" download>
-                          <Download size={14} />
-                          Tải bài mẫu
-                        </a>
-                      </div>
-                    </>
-                  )}
 
-                  {phase === "preview" && parsed && (
-                    <ParsePreview
-                      test={parsed}
-                      selectedIds={selectedIds}
-                      onToggle={togglePassage}
-                      onStart={start}
-                      onReset={reset}
-                    />
-                  )}
-                </div>
+                      {hydrated && currentTest && submittedAt && (
+                        <div className={styles.submittedCard}>
+                          <div className={styles.submittedIcon}>
+                            <CheckCircle2 size={19} />
+                          </div>
+                          <div>
+                            <strong>
+                              Latest test submitted: {currentScore}/{currentTotal}
+                            </strong>
+                            <span>Review your answers or open attempt history.</span>
+                          </div>
+                          <div className={styles.submittedActions}>
+                            <button type="button" onClick={() => router.push("/review")}>
+                              Review
+                            </button>
+                            <button type="button" onClick={() => router.push("/history")}>
+                              <History size={14} />
+                              History
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                <div className={`${styles.floatChip} ${styles.floatChipBottom}`}>
-                  <ShieldCheck size={14} />
-                  Chạy trên máy bạn
+                      {phase === "parsing" && (
+                        <div className={styles.parsing}>
+                          <div className={styles.parsingIcon}>
+                            <Loader2 size={26} className={styles.spin} />
+                          </div>
+                          <strong>
+                            {parseProgress?.stage === "ocr"
+                              ? `Running text recognition (OCR)${parseProgress.total > 1 ? ` (${parseProgress.current}/${parseProgress.total})` : ""}...`
+                              : `Reading test structure${parseProgress && parseProgress.total > 1 ? ` (${parseProgress.current}/${parseProgress.total})` : ""}...`}
+                          </strong>
+                          <span>
+                            {parseProgress?.fileName ? `${parseProgress.fileName} · ` : ""}
+                            {parseProgress?.stage === "ocr"
+                              ? "Extracting passages, questions, and answer keys from scanned pages."
+                              : "Detecting passages, question groups, and answer keys."}
+                          </span>
+                          <div className={styles.parsingBar}>
+                            <span />
+                          </div>
+                        </div>
+                      )}
+
+                      {phase === "idle" && (
+                        <>
+                          <Dropzone
+                            onFiles={(files) => void handleFiles(files, false)}
+                            disabled={!hydrated}
+                          />
+                          {error && (
+                            <div className={styles.error} role="alert">
+                              <TriangleAlert size={17} />
+                              <span>{error}</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {phase === "preview" && inspectingTest && (
+                        <>
+                          {error && (
+                            <div className={styles.error} role="alert">
+                              <TriangleAlert size={17} />
+                              <span>{error}</span>
+                            </div>
+                          )}
+                          <ParsePreview
+                            test={inspectingTest}
+                            selectedIds={selectedIds}
+                            onToggle={togglePassage}
+                            onStart={startInspecting}
+                            onReset={reset}
+                            onAddFiles={(files) => void handleFiles(files, true)}
+                            onBackToList={
+                              uploadedTests.length >= 2 ? () => setPhase("multi") : undefined
+                            }
+                            listCount={uploadedTests.length}
+                          />
+                        </>
+                      )}
+
+                      {phase === "multi" && uploadedTests.length >= 2 && (
+                        <MultiFilePanel
+                          tests={uploadedTests}
+                          selectedMergeIds={selectedMergeIds}
+                          mode={multiMode}
+                          fileErrors={fileErrors}
+                          onDismissErrors={() => setFileErrors([])}
+                          onModeChange={setMultiMode}
+                          onToggleMerge={handleToggleMerge}
+                          onMoveTest={handleMoveTest}
+                          onRemoveTest={handleRemoveTest}
+                          onAddFiles={(files) => void handleFiles(files, true)}
+                          onInspectTest={handleInspectTest}
+                          onStartSingle={handleStartSingle}
+                          onStartMerged={handleStartMerged}
+                          onResetAll={reset}
+                        />
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <dl className={styles.statBand}>
-              {STATS.map((stat) => (
-                <div key={stat.label}>
-                  <dt>{stat.label}</dt>
-                  <dd>{stat.value}</dd>
-                </div>
-              ))}
-            </dl>
+            )}
           </div>
         </section>
 
-        <section className={styles.featureSection}>
-          <div className={`page-shell ${styles.featureGrid}`}>
-            <article>
-              <div className={styles.featureIcon}>
-                <Laptop size={20} />
+        <section className={styles.howSection} id="how-it-works">
+          <div className="page-shell">
+            <div className={styles.howHeader}>
+              <div>
+                <p className={styles.sectionKicker}>How it works</p>
+                <h2>Three steps to start practicing</h2>
               </div>
-              <h3>Giao diện giống thi thật</h3>
-              <p>
-                Chia đôi bài đọc và câu hỏi kéo giãn linh hoạt, đồng hồ đếm ngược ở trên cùng
-                và thanh chọn Part, câu hỏi ở dưới cùng.
-              </p>
-            </article>
-            <article>
-              <div className={styles.featureIcon}>
-                <TimerReset size={20} />
+              <div className={styles.howHeaderRight}>
+                <p>
+                  No installation or account required. Works with text documents and scanned PDFs
+                  directly in your browser.
+                </p>
+                <Link className={styles.howLink} href="/practice?skill=reading">
+                  Open Reading uploader
+                  <ArrowRight size={15} />
+                </Link>
               </div>
-              <h3>Thời gian tự động</h3>
-              <p>
-                20 phút mỗi passage. File có hơn 3 passages sẽ cho bạn chọn phần cần làm
-                trước khi bắt đầu.
-              </p>
-            </article>
-            <article>
-              <div className={styles.featureIcon}>
-                <ShieldCheck size={20} />
-              </div>
-              <h3>Riêng tư tối đa</h3>
-              <p>
-                File Word và PDF văn bản xử lý ngay trên trình duyệt. Chỉ file PDF dạng ảnh
-                scan mới gửi trích xuất OCR khi cần.
-              </p>
-            </article>
-            <article>
-              <div className={styles.featureIcon}>
-                <FileText size={20} />
-              </div>
-              <h3>Tự động tính điểm</h3>
-              <p>
-                Chấm điểm ngay khi nộp nếu file có đáp án, kèm đối chiếu chi tiết và ghi chú.
-                Không có đáp án vẫn có thể tự chấm từng câu.
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section className={styles.typeSection}>
-          <div className={`page-shell ${styles.typeInner}`}>
-            <div className={styles.typeHead}>
-              <span className={styles.panelKicker}>Nhận diện tự động</span>
-              <h2>14 dạng câu hỏi IELTS Reading</h2>
-              <p>
-                Từ True/False/Not Given đến matching headings hay điền bảng — parser đọc đúng
-                cấu trúc để bạn không phải nhập lại đề.
-              </p>
             </div>
-            <ul className={styles.typeChips}>
-              {QUESTION_TYPES.map((type) => (
-                <li key={type}>{type}</li>
-              ))}
-            </ul>
-          </div>
-        </section>
 
-        <section className={styles.howSection}>
-          <div className={`page-shell ${styles.howInner}`}>
-            <div className={styles.howHead}>
-              <span className={styles.panelKicker}>Quy trình</span>
-              <h2>Ba bước để bắt đầu bài thi</h2>
-              <p>Không cần cài đặt. Hỗ trợ cả file văn bản và PDF ảnh scan.</p>
-              <a className={styles.howLink} href="#bat-dau">
-                Bắt đầu ngay
-                <ArrowRight size={15} />
-              </a>
-            </div>
             <div className={styles.steps}>
-              <div className={styles.step}>
-                <span className={styles.stepNumber}>01</span>
-                <div className={styles.stepIcon}>
-                  <UploadCloud size={18} />
-                </div>
-                <h3>Tải file Word / PDF</h3>
-                <p>Hỗ trợ .docx, .doc và .pdf (tự sắp xếp cột, hỗ trợ OCR cho PDF scan).</p>
-              </div>
-              <div className={styles.step}>
-                <span className={styles.stepNumber}>02</span>
-                <div className={styles.stepIcon}>
-                  <BookOpenCheck size={18} />
-                </div>
-                <h3>Kiểm tra cấu trúc</h3>
-                <p>Xem số passage, câu hỏi, đáp án và chọn phần sẽ làm nếu cần.</p>
-              </div>
-              <div className={styles.step}>
-                <span className={styles.stepNumber}>03</span>
-                <div className={styles.stepIcon}>
-                  <Highlighter size={18} />
-                </div>
-                <h3>Làm bài &amp; chấm</h3>
-                <p>Hết giờ tự nộp. Có đáp án thì chấm ngay; không có thì tự chấm trong Review.</p>
-              </div>
+              {STEPS.map((step) => {
+                const Icon = step.icon;
+                return (
+                  <article key={step.number} className={styles.step}>
+                    <div className={styles.stepTop}>
+                      <span className={styles.stepNumber}>{step.number}.</span>
+                      <div className={styles.stepIcon} aria-hidden="true">
+                        <Icon size={18} />
+                      </div>
+                    </div>
+                    <h3>{step.title}</h3>
+                    <p>{step.description}</p>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>
-
-        <footer className={styles.footer}>
-          <div className={`page-shell ${styles.footerInner}`}>
-            <span>
-              <Sparkles size={14} />
-              IELTS Lab
-            </span>
-            <span>Thiết kế cho luyện thi nghiêm túc · Không quảng cáo</span>
-          </div>
-        </footer>
       </main>
-    </>
+
+      <footer className={styles.footer}>
+        <div className={`page-shell ${styles.footerInner}`}>
+          <div className={styles.footerBrand}>
+            <Logo inverted />
+            <span className={styles.footerNote}>
+              Private browser-based IELTS practice · No ads
+            </span>
+          </div>
+          <nav className={styles.footerLinks} aria-label="Footer navigation">
+            <Link href="/practice">Practice</Link>
+            <Link href="/history">History</Link>
+            <Link href="/practice#how-it-works">How it works</Link>
+          </nav>
+        </div>
+      </footer>
+    </div>
   );
 }

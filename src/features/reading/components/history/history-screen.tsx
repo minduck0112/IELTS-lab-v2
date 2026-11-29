@@ -47,7 +47,7 @@ export function HistoryScreen() {
         if (!cancelled) setAttempts(records);
       })
       .catch(() => {
-        if (!cancelled) setError("Không đọc được lịch sử trong trình duyệt này.");
+        if (!cancelled) setError("Unable to load attempt history in this browser.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -83,7 +83,7 @@ export function HistoryScreen() {
       if (selected?.id === deleteTarget.id) setSelected(null);
       setDeleteTarget(null);
     } catch {
-      setError("Không xóa được bài làm. Vui lòng thử lại.");
+      setError("Unable to delete this attempt. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -97,7 +97,7 @@ export function HistoryScreen() {
       setSelected(null);
       setClearOpen(false);
     } catch {
-      setError("Không xóa được lịch sử. Vui lòng thử lại.");
+      setError("Unable to clear attempt history. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -110,18 +110,23 @@ export function HistoryScreen() {
         <div className={`page-shell ${styles.historyInner}`}>
           <div className={styles.pageHead}>
             <div>
-              <span className={styles.kicker}>Lưu trên trình duyệt</span>
-              <h1>Lịch sử làm bài</h1>
+              <span className={styles.kicker}>Stored locally in browser</span>
+              <h1>Attempt History</h1>
               <p>
-                Mọi bài làm được lưu cục bộ trên thiết bị này. Không có tài khoản, không có
-                dữ liệu gửi lên server.
+                Every test attempt is saved privately on this device. No account is required and no
+                personal data is sent to external servers.
               </p>
             </div>
             {attempts.length > 0 && (
               <div className={styles.headActions}>
-                <Button variant="ghost" size="sm" onClick={() => setClearOpen(true)}>
-                  <Trash2 size={15} />
-                  Xóa tất cả
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={styles.clearAllButton}
+                  iconLeft={<Trash2 size={15} />}
+                  onClick={() => setClearOpen(true)}
+                >
+                  Clear all
                 </Button>
               </div>
             )}
@@ -130,7 +135,7 @@ export function HistoryScreen() {
           {loading && (
             <div className={styles.loading}>
               <Loader2 size={22} className={styles.spin} />
-              Đang đọc lịch sử...
+              Loading history...
             </div>
           )}
 
@@ -146,10 +151,10 @@ export function HistoryScreen() {
               <div className={styles.emptyIcon}>
                 <History size={30} />
               </div>
-              <h2>Chưa có bài làm nào</h2>
-              <p>Sau khi nộp bài Reading, kết quả và câu trả lời sẽ xuất hiện tại đây.</p>
-              <Button onClick={() => router.push("/")} iconRight={<ArrowRight size={16} />}>
-                Tạo bài thi đầu tiên
+              <h2>No attempts yet</h2>
+              <p>Once you submit a Reading test, your score and answers will appear here.</p>
+              <Button onClick={() => router.push("/practice")} iconRight={<ArrowRight size={16} />}>
+                Start your first test
               </Button>
             </div>
           )}
@@ -162,7 +167,7 @@ export function HistoryScreen() {
                     <BookOpen size={18} />
                   </div>
                   <div>
-                    <span>Bài đã làm</span>
+                    <span>Tests completed</span>
                     <strong>{stats.count}</strong>
                   </div>
                 </div>
@@ -171,7 +176,7 @@ export function HistoryScreen() {
                     <BarChart3 size={18} />
                   </div>
                   <div>
-                    <span>Điểm trung bình</span>
+                    <span>Average score</span>
                     <strong>{stats.average}%</strong>
                   </div>
                 </div>
@@ -180,7 +185,7 @@ export function HistoryScreen() {
                     <CheckCircle2 size={18} />
                   </div>
                   <div>
-                    <span>Kết quả cao nhất</span>
+                    <span>Best score</span>
                     <strong>{stats.best}%</strong>
                   </div>
                 </div>
@@ -189,7 +194,7 @@ export function HistoryScreen() {
                     <Clock3 size={18} />
                   </div>
                   <div>
-                    <span>Tổng thời gian</span>
+                    <span>Total time</span>
                     <strong>{formatDuration(stats.totalSeconds)}</strong>
                   </div>
                 </div>
@@ -197,12 +202,12 @@ export function HistoryScreen() {
 
               <div className={styles.tableCard}>
                 <div className={styles.tableHead}>
-                  <span>Bài làm</span>
-                  <span>Ngày nộp</span>
-                  <span>Passage</span>
-                  <span>Điểm</span>
-                  <span>Thời gian</span>
-                  <span>Chế độ</span>
+                  <span>Test</span>
+                  <span>Submitted</span>
+                  <span>Passages</span>
+                  <span>Score</span>
+                  <span>Time</span>
+                  <span>Grading</span>
                   <span />
                 </div>
                 <div className={styles.rows}>
@@ -228,7 +233,10 @@ export function HistoryScreen() {
                           </span>
                           <span>
                             <strong>{attempt.fileName}</strong>
-                            <small>{attempt.totalQuestions} câu hỏi</small>
+                            <small>
+                              {attempt.totalQuestions}{" "}
+                              {attempt.totalQuestions === 1 ? "question" : "questions"}
+                            </small>
                           </span>
                         </div>
                         <span className={styles.dateCell}>
@@ -242,7 +250,7 @@ export function HistoryScreen() {
                         </span>
                         <span>{formatDuration(attempt.timeSpentSeconds)}</span>
                         <span className={attempt.autoGraded ? styles.modeAuto : styles.modeSelf}>
-                          {attempt.autoGraded ? "Tự động" : "Tự chấm"}
+                          {attempt.autoGraded ? "Auto-graded" : "Self-graded"}
                         </span>
                         <div className={styles.rowActions}>
                           <button
@@ -250,8 +258,8 @@ export function HistoryScreen() {
                               event.stopPropagation();
                               setSelected(attempt);
                             }}
-                            title="Xem chi tiết"
-                            aria-label="Xem chi tiết"
+                            title="View details"
+                            aria-label="View details"
                           >
                             <Eye size={15} />
                           </button>
@@ -260,8 +268,8 @@ export function HistoryScreen() {
                               event.stopPropagation();
                               setDeleteTarget(attempt);
                             }}
-                            title="Xóa bài làm"
-                            aria-label="Xóa bài làm"
+                            title="Delete attempt"
+                            aria-label="Delete attempt"
                             className={styles.deleteButton}
                           >
                             <Trash2 size={15} />
@@ -279,10 +287,10 @@ export function HistoryScreen() {
 
       <Modal
         open={Boolean(selected)}
-        title={selected?.fileName ?? "Chi tiết bài làm"}
+        title={selected?.fileName ?? "Attempt details"}
         description={
           selected
-            ? `${formatDateTime(selected.submittedAt)} · ${selected.passageCount} passage · ${formatDuration(selected.timeSpentSeconds)}`
+            ? `${formatDateTime(selected.submittedAt)} · ${selected.passageCount} ${selected.passageCount === 1 ? "passage" : "passages"} · ${formatDuration(selected.timeSpentSeconds)}`
             : undefined
         }
         onClose={() => setSelected(null)}
@@ -298,11 +306,11 @@ export function HistoryScreen() {
                 }}
                 iconLeft={<Trash2 size={15} />}
               >
-                Xóa bài này
+                Delete attempt
               </Button>
             )}
             <Button variant="secondary" onClick={() => setSelected(null)}>
-              Đóng
+              Close
             </Button>
           </>
         }
@@ -311,32 +319,32 @@ export function HistoryScreen() {
           <div className={styles.detail}>
             <div className={styles.detailSummary}>
               <div>
-                <span>Điểm</span>
+                <span>Score</span>
                 <strong>
                   {selected.score}/{selected.totalQuestions}
                 </strong>
               </div>
               <div>
-                <span>Tỷ lệ</span>
+                <span>Accuracy</span>
                 <strong>{scorePercent(selected)}%</strong>
               </div>
               <div>
-                <span>Đã trả lời</span>
+                <span>Answered</span>
                 <strong>
                   {selected.answeredCount}/{selected.totalQuestions}
                 </strong>
               </div>
               <div>
-                <span>Cách chấm</span>
-                <strong>{selected.autoGraded ? "Tự động" : "Tự chấm"}</strong>
+                <span>Mode</span>
+                <strong>{selected.autoGraded ? "Auto-graded" : "Self-graded"}</strong>
               </div>
             </div>
 
             {!selected.autoGraded && (
               <div className={styles.detailNote}>
                 <AlertTriangle size={15} />
-                Bài này được chấm thủ công. Điểm có thể thay đổi nếu bạn cập nhật lại phần tự
-                chấm trong Review.
+                This test was self-graded. Scores update whenever you revise self-grades in
+                Review mode.
               </div>
             )}
 
@@ -358,14 +366,14 @@ export function HistoryScreen() {
 
       <Modal
         open={Boolean(deleteTarget)}
-        title="Xóa bài làm?"
-        description="Hành động này không thể hoàn tác."
+        title="Delete this attempt?"
+        description="This action cannot be undone."
         onClose={() => setDeleteTarget(null)}
         size="sm"
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeleteTarget(null)} disabled={busy}>
-              Hủy
+              Cancel
             </Button>
             <Button
               variant="danger"
@@ -373,7 +381,7 @@ export function HistoryScreen() {
               loading={busy}
               iconLeft={<Trash2 size={15} />}
             >
-              Xóa
+              Delete
             </Button>
           </>
         }
@@ -385,14 +393,14 @@ export function HistoryScreen() {
 
       <Modal
         open={clearOpen}
-        title="Xóa toàn bộ lịch sử?"
-        description="Tất cả bài làm, điểm và ghi chú lưu trên thiết bị này sẽ bị xóa."
+        title="Clear all attempt history?"
+        description="All attempts, scores, and notes saved on this device will be permanently removed."
         onClose={() => setClearOpen(false)}
         size="sm"
         footer={
           <>
             <Button variant="secondary" onClick={() => setClearOpen(false)} disabled={busy}>
-              Hủy
+              Cancel
             </Button>
             <Button
               variant="danger"
@@ -400,14 +408,14 @@ export function HistoryScreen() {
               loading={busy}
               iconLeft={<Trash2 size={15} />}
             >
-              Xóa tất cả
+              Clear all
             </Button>
           </>
         }
       >
         <div className={styles.confirmText}>
           <AlertTriangle size={16} />
-          Không thể khôi phục sau khi xóa.
+          This cannot be recovered once deleted.
         </div>
       </Modal>
     </>

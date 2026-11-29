@@ -39,7 +39,7 @@ async function renderPageToJpegBlob(page: PDFPageProxy): Promise<Blob> {
   canvas.height = 0;
 
   if (!blob) {
-    throw new Error("Không thể kết xuất trang PDF scan thành ảnh để nhận dạng chữ.");
+    throw new Error("Unable to render scanned PDF page to an image for text recognition.");
   }
   return blob;
 }
@@ -57,7 +57,7 @@ async function callOcrWithFormData(formData: FormData): Promise<string> {
 
   if (!response.ok) {
     const err = new Error(
-      payload.error || "Không thể nhận dạng chữ từ file PDF scan.",
+      payload.error || "Unable to recognize text from this scanned PDF.",
     ) as Error & { status?: number };
     err.status = response.status;
     throw err;
@@ -148,10 +148,10 @@ function mapPdfLoadError(cause: unknown): Error {
   const message = cause instanceof Error ? cause.message : "";
 
   if (name === "PasswordException" || /password/i.test(message)) {
-    return new Error("File PDF đang có mật khẩu bảo vệ. Vui lòng mở khóa trước khi tải lên.");
+    return new Error("This PDF is password-protected. Please unlock it before uploading.");
   }
 
-  return new Error("Không đọc được file .pdf. File có thể bị hỏng hoặc không đúng định dạng.");
+  return new Error("Unable to read this .pdf file. It may be corrupted or unsupported.");
 }
 
 export async function parsePdf(
@@ -247,7 +247,7 @@ export async function parsePdf(
               fileType: "pdf",
               warning:
                 recoveredChars >= 60
-                  ? "Một số trang dạng ảnh trong file PDF đã được nhận dạng tự động bằng OCR. Hãy kiểm tra nhanh nội dung trước khi làm bài."
+                  ? "Some image-based pages in this PDF were recognized automatically using OCR. Please review the detected content before starting."
                   : undefined,
             };
           }
@@ -289,19 +289,19 @@ export async function parsePdf(
 
     const normalizedOcr = normalizeDocumentText(ocrRawText);
     if (normalizedOcr.length < 20) {
-      throw new Error("Không nhận dạng được đủ nội dung văn bản từ file PDF scan này.");
+      throw new Error("Not enough readable text could be recognized from this scanned PDF.");
     }
 
     const truncationNote =
       doc.numPages > MAX_OCR_PAGES
-        ? ` (đã OCR ${MAX_OCR_PAGES}/${doc.numPages} trang đầu)`
+        ? ` (OCR applied to the first ${MAX_OCR_PAGES}/${doc.numPages} pages)`
         : "";
 
     return {
       text: normalizedOcr,
       html: textToHtml(normalizedOcr),
       fileType: "pdf",
-      warning: `File PDF dạng ảnh scan đã được nhận dạng tự động bằng OCR${truncationNote}. Hãy kiểm tra nhanh số thứ tự câu hỏi và chỗ trống trước khi làm bài.`,
+      warning: `Scanned PDF pages were recognized automatically via OCR${truncationNote}. Please double-check question numbering and blanks before starting.`,
     };
   } finally {
     try {

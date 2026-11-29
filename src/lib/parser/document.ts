@@ -16,15 +16,15 @@ export async function extractDocument(
   const extension = getFileExtension(file.name);
 
   if (extension !== "doc" && extension !== "docx" && extension !== "pdf") {
-    throw new Error("Chỉ hỗ trợ file .doc, .docx hoặc .pdf.");
+    throw new Error("Only .doc, .docx, or .pdf files are supported.");
   }
 
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error(`File vượt quá ${MAX_UPLOAD_MB} MB. Vui lòng chia nhỏ hoặc nén file.`);
+    throw new Error(`File exceeds ${MAX_UPLOAD_MB} MB. Please split or compress the file.`);
   }
 
   if (file.size === 0) {
-    throw new Error("File rỗng.");
+    throw new Error("The file is empty.");
   }
 
   const buffer = await file.arrayBuffer();

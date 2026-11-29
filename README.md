@@ -1,113 +1,150 @@
 # IELTS Reading Lab
 
-Ứng dụng luyện thi IELTS Reading chạy hoàn toàn trên trình duyệt. Tải file `.docx` / `.doc` lên, hệ thống tự nhận diện passage, câu hỏi, dạng câu và đáp án, rồi dựng thành một bài thi mô phỏng giao diện IELTS computer-based.
+Ứng dụng web luyện thi **IELTS Reading** mô phỏng giao diện thi trên máy tính (computer-based). Chỉ cần tải lên file đề thi `.doc`, `.docx` hoặc `.pdf` (hỗ trợ cả PDF dạng scan thông qua OCR), hệ thống sẽ tự động phân tích passage, câu hỏi, đáp án và dựng thành một bài thi hoàn chỉnh có đồng hồ đếm ngược, highlight, ghi chú, chấm điểm và lưu lịch sử ngay trên trình duyệt.
 
-Không server, không tài khoản, không quảng cáo. File và bài làm chỉ nằm trên máy của bạn.
+> Không cần tạo tài khoản, không quảng cáo. Dữ liệu bài làm, highlight và lịch sử được lưu riêng tư trên thiết bị của bạn.
 
-## Tính năng
+---
 
-- **Tự động phân tích file Word**
-  - Nhận diện nhiều passage (`READING PASSAGE 1/2/3...` hoặc heading tương đương).
-  - Nhận diện nhóm câu hỏi, số thứ tự, dạng câu và danh sách lựa chọn.
-  - Đọc bảng đáp án ở cuối file (`ANSWER KEY`, `1. TRUE`, `2. B`, ...), kể cả đáp án viết gọn trên một dòng.
-  - File `.docx` đọc bằng Mammoth; file `.doc` cũ được trích xuất văn bản best-effort.
-- **Thời gian tự động**
-  - 1 passage = 20 phút, 2 = 40 phút, 3 = 60 phút.
-  - File có hơn 3 passage sẽ hiện thông báo và cho chọn passage; thời gian tính lại theo lựa chọn.
-- **Phòng thi**
-  - Passage bên trái, câu hỏi bên phải; tablet/mobile có nút chuyển view.
-  - Đồng hồ đếm ngược, cảnh báo còn 5 phút / 1 phút, tự nộp khi hết giờ.
-  - Đánh dấu câu đã trả lời, thanh điều hướng câu hỏi, xác nhận trước khi nộp.
-  - Tô sáng 3 màu, ghi chú trên passage, danh sách ghi chú, xóa toàn bộ highlight.
-- **Chấm điểm & Review**
-  - Có đủ đáp án: chấm tự động, hiện đúng/sai từng câu.
-  - Thiếu/không có đáp án: chuyển sang Review tự chấm Đúng/Sai từng câu; điểm cập nhật ngay.
-  - Luôn hiện câu trả lời của bạn, đáp án (nếu có) và ô ghi chú/giải thích.
-  - Lọc câu hỏi theo trạng thái.
-- **Lịch sử**
-  - Lưu cục bộ bằng IndexedDB: tên file, thời điểm nộp, passage đã chọn, điểm, thời gian làm, câu trả lời, highlight, ghi chú.
-  - Xem chi tiết, xóa từng bài hoặc xóa toàn bộ.
+## Tính năng nổi bật
 
-## Dạng câu hỏi hỗ trợ
+- **Hỗ trợ đa định dạng tài liệu (`.doc`, `.docx`, `.pdf`)**
+  - **Word (`.docx` / `.doc`)**: Đọc file `.docx` qua Mammoth và trích xuất văn bản best-effort cho file `.doc` cũ.
+  - **PDF văn bản (`.pdf`)**: Trích xuất text bằng `pdfjs-dist`, tự động xử lý bố cục nhiều cột và ghép các đoạn văn bị ngắt qua trang.
+  - **PDF dạng scan / ảnh**: Tự động nhận diện trang thiếu text và chuyển qua API OCR (`/api/pdf/ocr`) để đọc nội dung theo đúng thứ tự cột.
+  - Giới hạn kích thước tải lên: tối đa **25 MB** mỗi file.
 
-Multiple choice (một/nhiều đáp án), True/False/Not Given, Yes/No/Not Given, Matching headings, Matching information, Matching features, Matching sentence endings, Sentence completion, Summary completion, Notes completion, Table completion, Diagram labelling, Short answer.
+- **Tự động phân tích đề & Hỗ trợ nhiều file**
+  - Nhận diện nhiều passage (`READING PASSAGE 1/2/3...`), nhóm câu hỏi, số thứ tự, dạng câu, lựa chọn và bảng đáp án (`ANSWER KEY`) ở cuối file.
+  - **Tải nhiều file cùng lúc**: Gộp nhiều file thành một bài thi thống nhất (tự động sắp xếp thứ tự Part và đánh lại số câu bị trùng) hoặc chọn làm từng đề riêng lẻ.
+  - **Xem trước cấu trúc đề**: Cho phép chọn passage muốn luyện tập; thời gian làm bài tự động tính **20 phút / passage** (1 passage = 20 phút, 2 = 40 phút, 3 = 60 phút).
 
-## Công nghệ
+- **Phòng thi Computer-based (`/exam`)**
+  - Giao diện chia đôi màn hình: passage bên trái, câu hỏi bên phải, có **thanh kéo thay đổi tỷ lệ** (25%–75%, double-click để đặt lại 50/50) và nút chuyển góc nhìn trên màn hình nhỏ.
+  - Hộp thoại sẵn sàng trước khi bắt đầu tính giờ; đồng hồ đếm ngược cảnh báo mốc 5 phút / 1 phút và tự nộp khi hết giờ.
+  - **Highlight 3 màu** và **ghi chú trực tiếp** trên đoạn văn, quản lý danh sách ghi chú nhanh.
+  - Thanh điều hướng câu hỏi theo từng Part ở cạnh dưới, đánh dấu câu đã trả lời và hộp thoại xác nhận trước khi nộp.
 
-- Next.js 16 (App Router) + React 19 + TypeScript
-- Zustand (session state, lưu bằng `sessionStorage`)
-- IndexedDB qua `idb` (lịch sử bài làm)
-- Mammoth (`.docx`), CFB + đọc bảng piece table (`.doc`)
-- Lucide icons, CSS Modules
+- **Chấm điểm & Review (`/review`)**
+  - **Chấm tự động**: Nếu file có đủ đáp án, hệ thống chấm ngay sau khi nộp và hiển thị đúng/sai từng câu.
+  - **Tự chấm (Self-graded)**: Nếu đề thiếu hoặc không có bảng đáp án, chuyển sang chế độ tự đánh dấu Đúng/Sai từng câu và cập nhật điểm tức thì.
+  - Bộ lọc trạng thái câu hỏi (`All`, `Correct`, `Incorrect`, `Unanswered`, `Ungraded`) kèm ô ghi chú giải thích cho từng câu.
 
-## Chạy local
+- **Lịch sử làm bài cục bộ (`/history`)**
+  - Lưu trữ trong **IndexedDB** của trình duyệt: tên file, thời điểm nộp, số passage, điểm số, thời gian làm, đáp án và ghi chú.
+  - Thống kê tổng quan (tổng số bài, điểm trung bình, điểm cao nhất, tổng thời gian luyện tập), xem lại chi tiết hoặc xóa từng bài / xóa toàn bộ.
 
-Yêu cầu Node.js 20+.
+---
+
+## Các dạng câu hỏi được hỗ trợ
+
+- Multiple choice (1 đáp án & nhiều đáp án)
+- True / False / Not Given & Yes / No / Not Given
+- Matching headings, Matching information, Matching features, Matching sentence endings
+- Sentence completion, Summary completion, Notes completion, Table completion
+- Diagram labelling, Short answer
+
+---
+
+## Công nghệ sử dụng
+
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript
+- **Quản lý trạng thái & Lưu trữ**: Zustand (`sessionStorage` cho phiên thi hiện tại), IndexedDB qua `idb` (lịch sử bài làm)
+- **Xử lý tài liệu**: `mammoth` (`.docx`), `cfb` (`.doc`), `pdfjs-dist` (`.pdf`), `dompurify`
+- **OCR cho PDF scan**: Google Gemini API (`@google/genai`) chạy qua Next.js API Route
+- **UI & Kiểm thử**: `lucide-react`, CSS Modules, Vitest
+
+---
+
+## Cài đặt & Chạy local
+
+### Yêu cầu
+- **Node.js 20+**
+
+### Các bước thực hiện
+
+1. **Clone repository và cài đặt thư viện**
+   ```bash
+   git clone <your-repo-url>
+   cd ielts-reading-lab
+   npm install
+   ```
+
+2. **Cấu hình biến môi trường**
+   Tạo file `.env.local` từ `.env.example`:
+   ```bash
+   cp .env.example .env.local
+   ```
+   Điền API key vào `.env.local`:
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+   > **Lưu ý:** `GEMINI_API_KEY` chỉ dùng ở phía server (`/api/pdf/ocr`) cho tính năng nhận diện văn bản từ PDF scan/ảnh. Nếu bạn chỉ dùng file `.doc`, `.docx` hoặc `.pdf` có sẵn lớp text, ứng dụng vẫn hoạt động bình thường mà không cần key này.
+
+3. **Khởi chạy môi trường phát triển**
+   ```bash
+   npm run dev
+   ```
+   Mở trình duyệt tại `http://localhost:3000`.
+
+### Các lệnh khác
 
 ```bash
-npm install
-npm run dev
+npm run lint     # Kiểm tra lỗi ESLint
+npm test         # Chạy unit test cho parser và scoring (Vitest)
+npm run build    # Build bản production
+npm start        # Chạy bản production sau khi build
+npm run sample   # Tạo lại file đề mẫu tại public/samples/ielts-reading-demo.docx
 ```
 
-Mở `http://localhost:3000`.
+Bạn có thể thử nghiệm nhanh bằng file đề mẫu có sẵn tại `public/samples/ielts-reading-demo.docx` (gồm 3 passage, 23 câu hỏi và đầy đủ đáp án).
 
-Các lệnh khác:
+---
 
-```bash
-npm run lint     # ESLint
-npm test         # Unit test parser/scoring
-npm run build    # Production build
-npm start        # Chạy bản build
-npm run sample   # Tạo lại file mẫu public/samples/ielts-reading-demo.docx
-```
+## Cấu trúc thư mục
 
-Bài mẫu có sẵn tại `public/samples/ielts-reading-demo.docx` (3 passage, 23 câu, đủ đáp án).
-
-## Cấu trúc chính
-
-```
+```text
 src/
-  app/                      # Route: /, /exam, /review, /history
-  components/               # UI dùng chung (Button, Modal, Logo, SiteHeader)
+  app/
+    api/pdf/ocr/          # API Route xử lý OCR cho PDF scan bằng Gemini API
+    practice/             # Trang chọn kỹ năng & tải đề thi Reading
+    exam/                 # Phòng thi chia đôi màn hình
+    review/               # Trang xem kết quả, tự chấm & ghi chú giải thích
+    history/              # Trang thống kê & lịch sử bài làm
+    page.tsx              # Trang chủ
+  components/             # Component dùng chung (SiteHeader, Logo, Button, Modal, HomeScreen)
   features/reading/
-    components/upload/      # Landing, dropzone, preview chọn passage
-    components/exam/        # Exam screen, passage panel, question panel/nav
-    components/review/      # Review screen + card tự chấm
-    components/history/     # Danh sách & chi tiết lịch sử
-    hooks/                  # Timer
-    store/                  # Zustand exam store
-    history/                # IndexedDB + build attempt record
+    components/
+      upload/             # Dropzone, xem trước đề, ghép nhiều file
+      exam/               # Header, PassagePanel, QuestionPanel, QuestionNav
+      review/             # Màn hình Review & thẻ tự chấm từng câu
+      history/            # Danh sách & modal chi tiết lịch sử
+    history/              # Tương tác IndexedDB & lưu bài làm
+    hooks/                # Hook đồng hồ đếm ngược (useExamTimer)
+    store/                # Zustand exam store
   lib/
-    parser/                 # document, docx, legacy-doc, passage/question detector, answer key
-    scoring.ts              # Chuẩn hóa đáp án, chấm điểm
-    types.ts                # Data model dùng chung
+    parser/               # Bộ phân tích .doc, .docx, .pdf, bố cục cột, passage, câu hỏi & đáp án
+    gemini.ts             # Khởi tạo Gemini client phía server
+    scoring.ts            # Chuẩn hóa & chấm điểm đáp án
+    types.ts              # Định nghĩa kiểu dữ liệu dùng chung
+tests/                    # Unit test cho parser, pdf-layout và scoring
 ```
 
-Để mở rộng sang Writing, có thể thêm `features/writing/*` và tái sử dụng `lib/types.ts`, store pattern, IndexedDB và các component UI chung.
+---
 
-## Giới hạn đã biết
+## Triển khai lên Vercel
 
-- Parser dùng heuristic; file có bố cục quá khác chuẩn IELTS có thể cần chỉnh tiêu đề `READING PASSAGE`, số câu hoặc mục `ANSWER KEY`.
-- `.doc` cũ chỉ trích xuất văn bản, không giữ định dạng/ảnh.
-- Đáp án một phần sẽ chuyển cả bài sang tự chấm để tránh điểm không nhất quán; đáp án đã biết vẫn được hiển thị.
-- Dữ liệu gắn với trình duyệt/thiết bị hiện tại; xóa dữ liệu trình duyệt sẽ xóa lịch sử.
+1. Đẩy mã nguồn lên GitHub/GitLab/Bitbucket.
+2. Truy cập Vercel → **Add New Project** → import repository.
+3. Giữ nguyên Framework Preset mặc định là **Next.js**.
+4. Nếu sử dụng tính năng OCR cho PDF scan, thêm biến môi trường `GEMINI_API_KEY` trong phần **Environment Variables** của dự án trên Vercel.
+5. Nhấn **Deploy** (hoặc chạy `npx vercel --prod` qua CLI).
 
-## Triển khai Vercel
+---
 
-Đã triển khai production: https://ielts-reading-lab-red.vercel.app (project `duck-b678/ielts-reading-lab`).
+## Giới hạn hiện tại
 
-Cách 1 — CLI:
-
-```bash
-npx vercel login
-npx vercel --prod
-```
-
-Cách 2 — Dashboard:
-
-1. Push repo lên GitHub/GitLab.
-2. Vercel → **Add New Project** → import repo.
-3. Framework preset: **Next.js** (mặc định). Không cần biến môi trường.
-4. Deploy.
-
-Ứng dụng là static/client-side; không cần cấu hình server hay database.
+- Bộ phân tích đề sử dụng heuristic; các file có bố cục khác nhiều so với chuẩn đề IELTS có thể cần rà soát lại tiêu đề `READING PASSAGE`, số câu hoặc mục `ANSWER KEY` ở bước xem trước.
+- File `.doc` định dạng cũ chỉ trích xuất phần văn bản thuần, không giữ định dạng hoặc hình ảnh.
+- Khi đề chỉ có một phần đáp án, hệ thống chuyển sang chế độ tự chấm để tránh lệch tổng điểm (các đáp án đã nhận diện vẫn được hiển thị để đối chiếu).
+- Lịch sử làm bài gắn với trình duyệt và thiết bị hiện tại; việc xóa dữ liệu duyệt web sẽ xóa toàn bộ lịch sử đã lưu.

@@ -7,17 +7,18 @@ import { cn } from "@/lib/utils";
 import styles from "./upload.module.css";
 
 interface DropzoneProps {
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
   disabled?: boolean;
 }
 
-export function Dropzone({ onFile, disabled }: DropzoneProps) {
+export function Dropzone({ onFiles, disabled }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  const pick = (file: File | undefined) => {
-    if (!file) return;
-    onFile(file);
+  const pickMany = (fileList: FileList | null | undefined) => {
+    const files = Array.from(fileList ?? []);
+    if (!files.length) return;
+    onFiles(files);
   };
 
   return (
@@ -39,36 +40,38 @@ export function Dropzone({ onFile, disabled }: DropzoneProps) {
       onDrop={(event) => {
         event.preventDefault();
         setDragging(false);
-        if (!disabled) pick(event.dataTransfer.files?.[0]);
+        if (!disabled) pickMany(event.dataTransfer.files);
       }}
       role="button"
       tabIndex={disabled ? -1 : 0}
-      aria-label="Tải file .doc, .docx hoặc .pdf"
+      aria-label="Upload one or more .doc, .docx, or .pdf files"
       aria-disabled={disabled}
     >
       <input
         ref={inputRef}
         type="file"
+        multiple
         accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"
         hidden
         onChange={(event) => {
-          pick(event.target.files?.[0]);
+          pickMany(event.target.files);
           event.target.value = "";
         }}
       />
       <div className={styles.dropIcon} aria-hidden="true">
-        <UploadCloud size={28} strokeWidth={1.7} />
+        <UploadCloud size={26} strokeWidth={1.8} />
       </div>
-      <div className={styles.dropTitle}>Kéo thả file vào đây</div>
+      <div className={styles.dropTitle}>Drop your test files here</div>
       <p className={styles.dropText}>
-        hoặc <span>chọn file từ máy</span>
+        or <span>browse from your device</span> to start or merge tests
       </p>
       <div className={styles.dropMeta}>
         <span>
           <FileUp size={13} />
           .doc / .docx / .pdf
         </span>
-        <span>Tối đa {MAX_UPLOAD_MB} MB</span>
+        <span aria-hidden="true">·</span>
+        <span>Max {MAX_UPLOAD_MB} MB per file</span>
       </div>
     </div>
   );

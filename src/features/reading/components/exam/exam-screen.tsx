@@ -15,8 +15,10 @@ import {
   ArrowLeft,
   ChevronsLeftRight,
   Clock3,
+  FileText,
   FileWarning,
   Loader2,
+  Play,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
@@ -72,8 +74,10 @@ export function ExamScreen() {
   const answers = useExamStore((state) => state.answers);
   const annotations = useExamStore((state) => state.annotations);
   const startedAt = useExamStore((state) => state.startedAt);
+  const examConfirmed = useExamStore((state) => state.examConfirmed);
   const durationSeconds = useExamStore((state) => state.durationSeconds);
   const submittedAt = useExamStore((state) => state.submittedAt);
+  const confirmExamStart = useExamStore((state) => state.confirmExamStart);
   const setAnswer = useExamStore((state) => state.setAnswer);
   const savePassageAnnotation = useExamStore((state) => state.savePassageAnnotation);
 
@@ -111,6 +115,10 @@ export function ExamScreen() {
     activePassage && annotations[activePassage.id] ? annotations[activePassage.id].notes.length : 0;
 
   const effectiveQuestion = activeQuestion || allQuestions[0]?.number || 0;
+  const isExamConfirmed = examConfirmed || Boolean(startedAt);
+  const readyPromptOpen = Boolean(
+    hydrated && test && selectedPassages.length > 0 && !submittedAt && !isExamConfirmed,
+  );
 
   useEffect(() => {
     if (hydrated && submittedAt) {
@@ -142,7 +150,7 @@ export function ExamScreen() {
   const { remaining, isWarning, isCritical } = useExamTimer({
     startedAt,
     durationSeconds,
-    active: Boolean(hydrated && test && !submittedAt),
+    active: Boolean(hydrated && test && !submittedAt && isExamConfirmed),
     onExpire: () => {
       void handleSubmit();
     },
@@ -165,8 +173,10 @@ export function ExamScreen() {
     if (initialTitleRef.current === null) {
       initialTitleRef.current = document.title;
     }
-    document.title = `${formatClock(remaining)} · IELTS Reading`;
-  }, [remaining, test]);
+    document.title = isExamConfirmed
+      ? `${formatClock(remaining)} · IELTS Reading`
+      : `Ready · IELTS Reading`;
+  }, [remaining, test, isExamConfirmed]);
 
   useEffect(() => {
     return () => {
@@ -272,7 +282,7 @@ export function ExamScreen() {
     return (
       <div className={styles.examLoading}>
         <Loader2 size={24} className={styles.spin} />
-        <span>Đang khôi phục bài thi...</span>
+        <span>Restoring your exam...</span>
       </div>
     );
   }
@@ -284,10 +294,10 @@ export function ExamScreen() {
         <div className={styles.emptyIcon}>
           <FileWarning size={28} />
         </div>
-        <h1>Chưa có bài thi nào đang mở</h1>
-        <p>Tải file .doc, .docx hoặc .pdf để tạo bài Reading mới.</p>
-        <Button onClick={() => router.push("/")} iconLeft={<ArrowLeft size={16} />}>
-          Về trang tải file
+        <h1>No active test found</h1>
+        <p>Upload a .doc, .docx, or .pdf file to start a new Reading test.</p>
+        <Button onClick={() => router.push("/practice")} iconLeft={<ArrowLeft size={16} />}>
+          Back to Practice
         </Button>
       </div>
     );
@@ -297,7 +307,7 @@ export function ExamScreen() {
     return (
       <div className={styles.examLoading}>
         <Loader2 size={24} className={styles.spin} />
-        <span>Đang mở phần Review...</span>
+        <span>Opening Review...</span>
       </div>
     );
   }
@@ -343,12 +353,12 @@ export function ExamScreen() {
           data-active={resizing ? "true" : undefined}
           role="separator"
           aria-orientation="vertical"
-          aria-label="Kéo để căn chỉnh tỷ lệ phần bài đọc và câu hỏi"
+          aria-label="Drag to resize passage and question panes"
           aria-valuemin={MIN_SPLIT}
           aria-valuemax={MAX_SPLIT}
           aria-valuenow={Math.round(splitPercent)}
           tabIndex={0}
-          title="Kéo để thay đổi kích thước · Nháy đúp để chia đều 50/50"
+          title="Drag to resize · Double-click to reset 50/50"
           onPointerDown={handleSplitPointerDown}
           onDoubleClick={() => persistSplit(50)}
           onKeyDown={handleSplitKeyDown}
@@ -380,15 +390,70 @@ export function ExamScreen() {
       />
 
       <Modal
+        open={readyPromptOpen}
+        title="Ready to start your Reading test?"
+        description="The countdown timer is paused until you click Start Test."
+        onClose={() => router.push("/practice")}
+        closeOnBackdrop={false}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => router.push("/practice")}
+              iconLeft={<ArrowLeft size={15} />}
+            >
+              Back to Practice
+            </Button>
+            <Button
+              variant="brand"
+              onClick={confirmExamStart}
+              iconLeft={<Play size={15} />}
+            >
+              Start Test
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.readyFileRow}>
+          <FileText size={16} />
+          <span>{test.fileName}</span>
+        </div>
+
+        <div className={styles.submitSummary}>
+          <div>
+            <span>Passages</span>
+            <strong>{selectedPassages.length}</strong>
+          </div>
+          <div>
+            <span>Questions</span>
+            <strong>{allQuestions.length}</strong>
+          </div>
+          <div>
+            <span>Duration</span>
+            <strong>{formatDuration(durationSeconds)}</strong>
+          </div>
+        </div>
+
+        <div className={styles.submitNote}>
+          <Clock3 size={15} />
+          <span>
+            You can highlight text and add notes in the passage pane. Your test submits
+            automatically when time expires.
+          </span>
+        </div>
+      </Modal>
+
+      <Modal
         open={submitOpen}
-        title="Nộp bài Reading?"
-        description="Sau khi nộp, bạn không thể thay đổi câu trả lời."
+        title="Submit Reading Test?"
+        description="Once submitted, you cannot change your answers."
         onClose={() => setSubmitOpen(false)}
         closeOnBackdrop={!submitting}
         footer={
           <>
             <Button variant="secondary" onClick={() => setSubmitOpen(false)} disabled={submitting}>
-              Tiếp tục làm bài
+              Continue test
             </Button>
             <Button
               variant="danger"
@@ -396,24 +461,24 @@ export function ExamScreen() {
               loading={submitting}
               iconLeft={<Clock3 size={16} />}
             >
-              Nộp bài
+              Submit
             </Button>
           </>
         }
       >
         <div className={styles.submitSummary}>
           <div>
-            <span>Đã trả lời</span>
+            <span>Answered</span>
             <strong>
               {answeredCount}/{allQuestions.length}
             </strong>
           </div>
           <div>
-            <span>Chưa trả lời</span>
+            <span>Unanswered</span>
             <strong className={unanswered > 0 ? styles.warnText : undefined}>{unanswered}</strong>
           </div>
           <div>
-            <span>Thời gian còn lại</span>
+            <span>Time remaining</span>
             <strong>{formatClock(remaining)}</strong>
           </div>
         </div>
@@ -422,7 +487,8 @@ export function ExamScreen() {
           <div className={styles.submitWarning}>
             <AlertTriangle size={16} />
             <span>
-              Còn {unanswered} câu chưa trả lời. Bạn vẫn có thể nộp bài và xem lại sau.
+              {unanswered} {unanswered === 1 ? "question is" : "questions are"} still unanswered.
+              You can still submit and review your answers afterward.
             </span>
           </div>
         )}
@@ -430,7 +496,7 @@ export function ExamScreen() {
         <div className={styles.submitNote}>
           <Clock3 size={15} />
           <span>
-            Thời gian đã làm: {formatDuration(durationSeconds - remaining)} /{" "}
+            Time spent: {formatDuration(durationSeconds - remaining)} /{" "}
             {formatDuration(durationSeconds)}
           </span>
         </div>

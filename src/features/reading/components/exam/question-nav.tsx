@@ -32,7 +32,7 @@ export function QuestionNav({
   }, [activeQuestion, activePassageId]);
 
   return (
-    <nav className={styles.questionNav} aria-label="Điều hướng Part và câu hỏi">
+    <nav className={styles.questionNav} aria-label="Part and question navigation">
       <div className={styles.navTrack} ref={trackRef}>
         {passages.map((passage) => {
           const questions = passage.groups.flatMap((group) => group.questions);
@@ -48,7 +48,7 @@ export function QuestionNav({
                 type="button"
                 className={styles.navPartInactive}
                 onClick={() => onPassage(passage.id)}
-                aria-label={`Chuyển sang Part ${passage.number}: đã làm ${answeredCount} trên ${questions.length} câu`}
+                aria-label={`Switch to Part ${passage.number}: ${answeredCount} of ${questions.length} answered`}
               >
                 <strong className={styles.navPartTitle}>Part {passage.number} :</strong>
                 <em className={styles.navPartCount}>
@@ -81,7 +81,7 @@ export function QuestionNav({
                         current && styles.navButtonCurrent,
                       )}
                       onClick={() => onSelect(question.number)}
-                      aria-label={`Part ${passage.number}, câu ${question.number}${done ? ", đã trả lời" : ", chưa trả lời"}`}
+                      aria-label={`Part ${passage.number}, question ${question.number}${done ? ", answered" : ", unanswered"}`}
                       aria-current={current ? "step" : undefined}
                     >
                       {question.number}

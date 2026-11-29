@@ -1,7 +1,7 @@
 import { ExamScreen } from "@/features/reading/components/exam/exam-screen";
 
 export const metadata = {
-  title: "Phòng thi Reading",
+  title: "Reading Exam",
 };
 
 export default function ExamPage() {

@@ -34,7 +34,7 @@ export function ExamHeader({
   submitting,
 }: ExamHeaderProps) {
   return (
-    <header className={styles.examHeader}>
+    <header className={cn(styles.examHeader, isCritical && styles.examHeaderCritical)}>
       <div className={styles.headerLeft}>
         <div className={styles.headerBrand}>
           <Logo compact />
@@ -45,7 +45,7 @@ export function ExamHeader({
           <strong>{fileName}</strong>
         </div>
 
-        <div className={styles.viewToggle} role="group" aria-label="Chế độ xem">
+        <div className={styles.viewToggle} role="group" aria-label="View mode">
           <button
             type="button"
             className={cn(view === "passage" && styles.viewToggleActive)}
@@ -83,7 +83,7 @@ export function ExamHeader({
       <div className={styles.headerRight}>
         {isWarning && (
           <div className={cn(styles.timeNotice, isCritical && styles.timeNoticeCritical)}>
-            {isCritical ? "Còn dưới 1 phút" : "Còn 5 phút"}
+            {isCritical ? "Under 1 minute" : "5 minutes left"}
           </div>
         )}
 
@@ -91,23 +91,24 @@ export function ExamHeader({
           type="button"
           className={cn(styles.notesHeaderButton, notesOpen && styles.notesHeaderButtonActive)}
           onClick={onToggleNotes}
-          title="Ghi chú"
-          aria-label={`Mở ghi chú (${notesCount})`}
+          title="Notes"
+          aria-label={`Open notes (${notesCount})`}
           aria-pressed={notesOpen}
         >
           <StickyNote size={15} />
-          <span>Ghi chú</span>
+          <span>Notes</span>
           {notesCount > 0 && <span className={styles.notesHeaderBadge}>{notesCount}</span>}
         </button>
 
         <Button
-          variant={isWarning ? "danger" : "primary"}
+          variant={isCritical ? "secondary" : isWarning ? "danger" : "primary"}
           size="sm"
+          className={isCritical ? styles.submitOnRed : undefined}
           onClick={onSubmit}
           loading={submitting}
           iconLeft={<LogOut size={15} />}
         >
-          Nộp bài
+          Submit
         </Button>
       </div>
     </header>

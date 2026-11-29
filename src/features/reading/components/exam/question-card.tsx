@@ -35,8 +35,8 @@ function BlankInput({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onFocus={onFocus}
-      placeholder={question.placeholder ?? "Nhập câu trả lời"}
-      aria-label={`Câu ${question.number}`}
+      placeholder={question.placeholder ?? "Type your answer"}
+      aria-label={`Question ${question.number}`}
       autoComplete="off"
       spellCheck={false}
     />
@@ -194,9 +194,9 @@ function SelectAnswer({
       value={value}
       onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange(event.target.value)}
       onFocus={onFocus}
-      aria-label={`Câu ${question.number}`}
+      aria-label={`Question ${question.number}`}
     >
-      <option value="">Chọn đáp án...</option>
+      <option value="">Select an answer...</option>
       {question.options.map((option) => (
         <option key={option.value} value={option.value}>
           {option.label}. {option.text}
@@ -259,10 +259,10 @@ export function QuestionCard({ question, answer, active, onChange, onFocus }: Qu
           {isMulti && (
             <span className={styles.multiBadge}>
               <ListChecks size={12} />
-              Chọn {question.selectCount ?? 2}
+              Choose {question.selectCount ?? 2}
             </span>
           )}
-          {answered && <span className={styles.answeredBadge}>Đã trả lời</span>}
+          {answered && <span className={styles.answeredBadge}>Answered</span>}
         </div>
       </div>
 

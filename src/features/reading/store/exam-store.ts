@@ -20,6 +20,7 @@ export interface ExamState {
   annotations: Record<string, PassageAnnotation>;
   attemptId: string | null;
   startedAt: number | null;
+  examConfirmed: boolean;
   durationSeconds: number;
   submittedAt: number | null;
   autoGraded: boolean;
@@ -27,6 +28,7 @@ export interface ExamState {
   timeSpentSeconds: number;
   review: ReviewState;
   beginTest: (test: ParsedTest, selectedPassageIds: string[]) => void;
+  confirmExamStart: () => void;
   setAnswer: (number: number, answer: UserAnswer) => void;
   savePassageAnnotation: (passageId: string, annotation: PassageAnnotation) => void;
   submit: (timeSpentSeconds?: number) => ExamResult | null;
@@ -70,6 +72,7 @@ export const useExamStore = create<ExamState>()(
       annotations: {},
       attemptId: null,
       startedAt: null,
+      examConfirmed: false,
       durationSeconds: 0,
       submittedAt: null,
       autoGraded: false,
@@ -92,13 +95,23 @@ export const useExamStore = create<ExamState>()(
           answers: {},
           annotations,
           attemptId: uid("attempt"),
-          startedAt: Date.now(),
+          startedAt: null,
+          examConfirmed: false,
           durationSeconds: selectedPassageIds.length * PASSAGE_SECONDS,
           submittedAt: null,
           autoGraded: false,
           score: 0,
           timeSpentSeconds: 0,
           review: emptyReview(),
+        });
+      },
+
+      confirmExamStart: () => {
+        const state = get();
+        if (!state.test) return;
+        set({
+          examConfirmed: true,
+          startedAt: state.startedAt ?? Date.now(),
         });
       },
 
@@ -198,6 +211,7 @@ export const useExamStore = create<ExamState>()(
           annotations: {},
           attemptId: null,
           startedAt: null,
+          examConfirmed: false,
           durationSeconds: 0,
           submittedAt: null,
           autoGraded: false,
@@ -223,6 +237,7 @@ export const useExamStore = create<ExamState>()(
         annotations: state.annotations,
         attemptId: state.attemptId,
         startedAt: state.startedAt,
+        examConfirmed: state.examConfirmed,
         durationSeconds: state.durationSeconds,
         submittedAt: state.submittedAt,
         autoGraded: state.autoGraded,

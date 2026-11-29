@@ -29,11 +29,11 @@ import styles from "./review.module.css";
 type Filter = "all" | "correct" | "incorrect" | "unanswered" | "ungraded";
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: "all", label: "Tất cả" },
-  { value: "correct", label: "Đúng" },
-  { value: "incorrect", label: "Sai" },
-  { value: "unanswered", label: "Chưa trả lời" },
-  { value: "ungraded", label: "Chưa chấm" },
+  { value: "all", label: "All" },
+  { value: "correct", label: "Correct" },
+  { value: "incorrect", label: "Incorrect" },
+  { value: "unanswered", label: "Unanswered" },
+  { value: "ungraded", label: "Ungraded" },
 ];
 
 export function ReviewScreen() {
@@ -127,7 +127,7 @@ export function ReviewScreen() {
     return (
       <div className={styles.reviewLoading}>
         <Loader2 size={24} className={styles.spin} />
-        Đang tải kết quả...
+        Loading results...
       </div>
     );
   }
@@ -140,10 +140,10 @@ export function ReviewScreen() {
           <div className={styles.emptyIcon}>
             <ClipboardCheck size={30} />
           </div>
-          <h1>Chưa có bài làm để review</h1>
-          <p>Hoàn thành một bài Reading trước, sau đó kết quả sẽ xuất hiện tại đây.</p>
-          <Button onClick={() => router.push("/")} iconLeft={<ArrowLeft size={16} />}>
-            Về trang luyện thi
+          <h1>No test attempt to review</h1>
+          <p>Complete a Reading test first, and your results will appear here.</p>
+          <Button onClick={() => router.push("/practice")} iconLeft={<ArrowLeft size={16} />}>
+            Go to Practice
           </Button>
         </main>
       </>
@@ -162,14 +162,19 @@ export function ReviewScreen() {
       <main className={styles.reviewPage}>
         <div className={`page-shell ${styles.reviewInner}`}>
           <div className={styles.topActions}>
-            <button onClick={() => router.push("/")} className={styles.backLink}>
+            <button onClick={() => router.push("/practice")} className={styles.backLink}>
               <ArrowLeft size={15} />
-              Về trang luyện thi
+              Back to Practice
             </button>
-            <div>
-              <Button variant="secondary" size="sm" onClick={() => router.push("/history")}>
-                <History size={15} />
-                Lịch sử
+            <div className={styles.topActionRight}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className={styles.historyButton}
+                iconLeft={<History size={15} />}
+                onClick={() => router.push("/history")}
+              >
+                History
               </Button>
             </div>
           </div>
@@ -177,18 +182,19 @@ export function ReviewScreen() {
           <section className={styles.summary}>
             <div className={styles.summaryMain}>
               <span className={styles.summaryKicker}>
-                {autoGraded ? "Chấm tự động" : "Tự chấm"}
+                {autoGraded ? "Auto-graded" : "Self-graded"}
               </span>
-              <h1>Kết quả bài Reading</h1>
+              <h1>Reading Test Results</h1>
               <p className={styles.fileName}>{test.fileName}</p>
               <div className={styles.summaryMeta}>
                 <span>
                   <Clock3 size={14} />
-                  Nộp lúc {formatDateTime(submittedAt)}
+                  Submitted {formatDateTime(submittedAt)}
                 </span>
                 <span>
                   <Sparkles size={14} />
-                  {selectedPassages.length} passage
+                  {selectedPassages.length}{" "}
+                  {selectedPassages.length === 1 ? "passage" : "passages"}
                 </span>
                 <span>
                   <ClipboardCheck size={14} />
@@ -201,16 +207,16 @@ export function ReviewScreen() {
                   <>
                     <CheckCircle2 size={16} />
                     <span>
-                      Điểm được chấm tự động từ đáp án trong file. Bạn vẫn có thể ghi chú giải
-                      thích cho từng câu.
+                      Scored automatically using the answer key in your file. You can also add study
+                      notes for each question below.
                     </span>
                   </>
                 ) : (
                   <>
                     <MessageSquareText size={16} />
                     <span>
-                      File không có đủ đáp án. Hãy tự chấm từng câu bên dưới; điểm sẽ cập nhật
-                      ngay. Đã chấm {gradedCount}/{total} câu.
+                      This file did not contain a complete answer key. Mark each answer below to
+                      update your score ({gradedCount}/{total} graded).
                     </span>
                   </>
                 )}
@@ -231,25 +237,25 @@ export function ReviewScreen() {
               </div>
               <div className={styles.scoreText}>
                 <strong>{scorePercent}%</strong>
-                <span>{autoGraded ? "điểm chính xác" : "điểm đã chấm"}</span>
+                <span>{autoGraded ? "accuracy" : "graded score"}</span>
               </div>
               <div className={styles.scoreStats}>
                 <div>
                   <strong>{counts.correct}</strong>
-                  <span>Đúng</span>
+                  <span>Correct</span>
                 </div>
                 <div>
                   <strong>{counts.incorrect}</strong>
-                  <span>Sai</span>
+                  <span>Incorrect</span>
                 </div>
                 <div>
                   <strong>{counts.unanswered}</strong>
-                  <span>Bỏ trống</span>
+                  <span>Blank</span>
                 </div>
                 {!autoGraded && (
                   <div>
                     <strong>{counts.ungraded}</strong>
-                    <span>Chưa chấm</span>
+                    <span>Ungraded</span>
                   </div>
                 )}
               </div>
@@ -259,9 +265,9 @@ export function ReviewScreen() {
           <div className={styles.filterBar}>
             <div className={styles.filterLabel}>
               <ListFilter size={15} />
-              Lọc câu hỏi
+              Filter questions
             </div>
-            <div className={styles.filterTabs} role="tablist" aria-label="Lọc câu hỏi">
+            <div className={styles.filterTabs} role="tablist" aria-label="Filter questions">
               {FILTERS.filter((item) => item.value !== "ungraded" || !autoGraded).map((item) => (
                 <button
                   key={item.value}
@@ -276,7 +282,9 @@ export function ReviewScreen() {
               ))}
             </div>
             <span className={styles.filterHint}>
-              {filter === "all" ? `${questions.length} câu` : `${counts[filter]} câu`}
+              {filter === "all"
+                ? `${questions.length} ${questions.length === 1 ? "question" : "questions"}`
+                : `${counts[filter]} ${counts[filter] === 1 ? "question" : "questions"}`}
             </span>
           </div>
 
@@ -284,8 +292,8 @@ export function ReviewScreen() {
             {filteredPassages.length === 0 ? (
               <div className={styles.noResults}>
                 <ClipboardCheck size={26} />
-                <strong>Không có câu nào trong nhóm này</strong>
-                <span>Chọn bộ lọc khác để xem tiếp.</span>
+                <strong>No questions in this filter</strong>
+                <span>Choose another filter tab to inspect more questions.</span>
               </div>
             ) : (
               filteredPassages.map((passage) => (
@@ -331,15 +339,15 @@ export function ReviewScreen() {
             <div>
               <strong>
                 {autoGraded
-                  ? "Bài đã được chấm tự động."
+                  ? "This test was scored automatically."
                   : allGraded
-                    ? "Bạn đã chấm xong toàn bộ câu hỏi."
-                    : `Còn ${total - gradedCount} câu chưa chấm.`}
+                    ? "You have graded every question."
+                    : `${total - gradedCount} ${total - gradedCount === 1 ? "question" : "questions"} remaining to grade.`}
               </strong>
-              <span>Ghi chú và điểm tự chấm được lưu cùng lịch sử bài làm.</span>
+              <span>Your notes and scores are saved automatically in Attempt History.</span>
             </div>
-            <Button onClick={() => router.push("/")} iconRight={<ArrowRight size={16} />}>
-              Làm bài mới
+            <Button onClick={() => router.push("/practice")} iconRight={<ArrowRight size={16} />}>
+              Start new test
             </Button>
           </div>
         </div>

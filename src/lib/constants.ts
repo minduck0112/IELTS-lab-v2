@@ -8,8 +8,8 @@ export const HISTORY_DB_NAME = "ielts-reading-lab";
 export const HISTORY_STORE = "attempts";
 
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
-  multiple_choice: "Trắc nghiệm",
-  multiple_choice_multi: "Chọn nhiều đáp án",
+  multiple_choice: "Multiple choice",
+  multiple_choice_multi: "Multiple selection",
   true_false_not_given: "True / False / Not Given",
   yes_no_not_given: "Yes / No / Not Given",
   matching_headings: "Matching headings",

@@ -131,12 +131,12 @@ export function parseLegacyDoc(buffer: ArrayBuffer): LegacyDocument {
   try {
     cfb = CFB.read(bytes, { type: "array" });
   } catch {
-    throw new Error("Không đọc được file .doc. Hãy mở file bằng Word và lưu lại thành .docx.");
+    throw new Error("Unable to read this .doc file. Please open it in Word and save as .docx.");
   }
 
   const wordEntry = CFB.find(cfb, "WordDocument");
   if (!wordEntry?.content) {
-    throw new Error("File .doc không chứa luồng WordDocument hợp lệ.");
+    throw new Error("This .doc file does not contain a valid WordDocument stream.");
   }
 
   const word = wordEntry.content as Uint8Array;
@@ -158,11 +158,11 @@ export function parseLegacyDoc(buffer: ArrayBuffer): LegacyDocument {
 
   if (!text) {
     text = fallbackExtract(word);
-    warning = "File .doc cũ chỉ được trích xuất dạng văn bản, có thể mất định dạng hoặc bảng.";
+    warning = "Legacy .doc text extraction was used; some formatting or tables may not appear.";
   }
 
   if (!text || text.trim().length < 20) {
-    throw new Error("Không trích xuất được nội dung từ file .doc. Hãy chuyển file sang .docx.");
+    throw new Error("Unable to extract enough text from this .doc file. Please convert it to .docx.");
   }
 
   const normalized = normalizeDocumentText(text);

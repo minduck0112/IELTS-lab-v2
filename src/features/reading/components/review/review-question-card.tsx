@@ -51,12 +51,12 @@ export function ReviewQuestionCard({
 
   const statusLabel =
     status === "correct"
-      ? "Đúng"
+      ? "Correct"
       : status === "incorrect"
-        ? "Sai"
+        ? "Incorrect"
         : status === "unanswered"
-          ? "Chưa trả lời"
-          : "Chưa chấm";
+          ? "Unanswered"
+          : "Ungraded";
 
   return (
     <article className={cn(styles.reviewCard, styles[`status_${status}`])}>
@@ -81,39 +81,39 @@ export function ReviewQuestionCard({
 
       <div className={styles.answerGrid}>
         <div className={styles.answerBox}>
-          <span>Câu trả lời của bạn</span>
+          <span>Your answer</span>
           <strong className={cn(!userAnswer && styles.emptyAnswer)}>
-            {userAnswer || "Chưa trả lời"}
+            {userAnswer || "No answer"}
           </strong>
         </div>
         <div className={styles.answerBox}>
-          <span>Đáp án</span>
+          <span>Answer key</span>
           <strong className={cn(!correctAnswer && styles.emptyAnswer)}>
-            {correctAnswer || "File không có đáp án"}
+            {correctAnswer || "Not in file"}
           </strong>
         </div>
       </div>
 
       {!autoGraded && !readOnly && (
         <div className={styles.gradeRow}>
-          <span>Tự chấm câu này:</span>
+          <span>Self-grade:</span>
           <button
             className={cn(styles.gradeButton, grade === "correct" && styles.gradeCorrect)}
             onClick={() => onGrade?.(grade === "correct" ? null : "correct")}
           >
             <Check size={14} strokeWidth={3} />
-            Đúng
+            Correct
           </button>
           <button
             className={cn(styles.gradeButton, grade === "incorrect" && styles.gradeIncorrect)}
             onClick={() => onGrade?.(grade === "incorrect" ? null : "incorrect")}
           >
             <X size={14} strokeWidth={3} />
-            Sai
+            Incorrect
           </button>
           {grade && (
             <button className={styles.clearGrade} onClick={() => onGrade?.(null)}>
-              Bỏ chấm
+              Clear
             </button>
           )}
         </div>
@@ -121,7 +121,7 @@ export function ReviewQuestionCard({
 
       {question.officialExplanation && (
         <div className={styles.officialExplanation}>
-          <span>Giải thích từ file</span>
+          <span>Explanation from file</span>
           <p>{question.officialExplanation}</p>
         </div>
       )}
@@ -129,14 +129,14 @@ export function ReviewQuestionCard({
       <div className={styles.explanationBox}>
         <label htmlFor={`explanation-${question.id}`}>
           <MessageSquareText size={14} />
-          Ghi chú / giải thích của bạn
+          Your notes &amp; explanation
         </label>
         <textarea
           id={`explanation-${question.id}`}
           value={explanation}
           onChange={(event) => onExplanation?.(event.target.value)}
           readOnly={readOnly}
-          placeholder="Vì sao đáp án đúng/sai? Ghi lại để rút kinh nghiệm..."
+          placeholder="Why is this answer right or wrong? Add notes for later review..."
           rows={2}
         />
       </div>

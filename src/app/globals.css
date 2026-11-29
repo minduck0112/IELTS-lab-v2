@@ -4,36 +4,46 @@
   --surface: #ffffff;
   --surface-muted: #f7f7f4;
   --surface-dark: #132b42;
-  --ink: #17212b;
-  --ink-soft: #34414d;
-  --muted: #65717d;
-  --muted-light: #8b96a1;
+  --canvas: #ffffff;
+  --canvas-subtle: #f5f6f8;
+  --hairline: #e2e5ea;
+  --hairline-strong: #c8cfd8;
+  --ink: #14181f;
+  --ink-soft: #2e3744;
+  --muted: #525b66;
+  --muted-light: #76808d;
   --line: #d9dee3;
   --line-strong: #c4cbd3;
   --navy: #15324c;
   --navy-deep: #0d2337;
+  --ielts-red: #e31837;
+  --ielts-red-hover: #c2132e;
+  --ielts-red-soft: #fdf2f4;
+  --ielts-red-line: #f4c2ca;
   --blue: #1d5f8a;
   --blue-soft: #eaf2f8;
   --blue-line: #bdd4e4;
   --red: #b42318;
   --red-soft: #fdf0ee;
-  --green: #18724a;
+  --green: #157347;
   --green-soft: #eaf6ef;
   --amber: #9a5b00;
   --amber-soft: #fff4dc;
   --highlight-yellow: #ffe89a;
   --highlight-green: #c9f0d8;
   --highlight-pink: #ffd4df;
-  --shadow-sm: 0 1px 2px rgba(15, 32, 48, 0.06);
-  --shadow-md: 0 12px 32px rgba(15, 32, 48, 0.1);
-  --shadow-lg: 0 28px 70px rgba(10, 25, 40, 0.18);
+  --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.05);
+  --shadow-md: 0 12px 32px rgba(20, 24, 31, 0.08);
+  --shadow-lg: 0 24px 60px rgba(20, 24, 31, 0.12);
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 16px;
-  --font-sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --radius-lg: 14px;
+  --font-sans: var(--font-body, "DM Sans"), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-heading, "Plus Jakarta Sans"), "Helvetica Neue", Arial, sans-serif;
+  --font-bold: var(--font-home-bold, "Montserrat"), "Helvetica Neue", Arial, sans-serif;
   --font-passage: Arial, "Helvetica Neue", sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-  --header-height: 64px;
+  --header-height: 88px;
 }
 
 * {
@@ -42,7 +52,7 @@
 
 html {
   min-height: 100%;
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--ink);
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
@@ -57,11 +67,11 @@ html {
 body {
   min-height: 100vh;
   margin: 0;
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

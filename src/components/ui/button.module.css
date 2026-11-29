@@ -31,6 +31,12 @@
   flex: 0 0 auto;
 }
 
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .primary {
   background: var(--navy);
   border-color: var(--navy);
@@ -41,6 +47,18 @@
 .primary:hover:not(:disabled) {
   background: var(--navy-deep);
   border-color: var(--navy-deep);
+}
+
+.brand {
+  background: var(--ielts-red);
+  border-color: var(--ielts-red);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(227, 24, 55, 0.18);
+}
+
+.brand:hover:not(:disabled) {
+  background: var(--ielts-red-hover);
+  border-color: var(--ielts-red-hover);
 }
 
 .secondary {

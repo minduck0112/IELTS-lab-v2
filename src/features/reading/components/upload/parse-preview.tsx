@@ -1,26 +1,33 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock3,
+  FilePlus2,
   FileText,
   KeyRound,
   ListChecks,
   RefreshCw,
   ShieldQuestion,
 } from "lucide-react";
-import type { ParsedTest } from "@/lib/types";
+import type { ParsedTest, QuestionType } from "@/lib/types";
 import { PASSAGE_MINUTES, QUESTION_TYPE_LABELS } from "@/lib/constants";
 import { getTestQuestions } from "@/lib/parser/parse-reading";
 import { cn, formatDuration } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import styles from "./upload.module.css";
+
+const EN_TYPE_OVERRIDES: Partial<Record<QuestionType, string>> = {
+  multiple_choice: "Multiple choice",
+  multiple_choice_multi: "Multiple selection",
+};
 
 interface ParsePreviewProps {
   test: ParsedTest;
@@ -28,9 +35,22 @@ interface ParsePreviewProps {
   onToggle: (passageId: string) => void;
   onStart: () => void;
   onReset: () => void;
+  onAddFiles?: (files: File[]) => void;
+  onBackToList?: () => void;
+  listCount?: number;
 }
 
-export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: ParsePreviewProps) {
+export function ParsePreview({
+  test,
+  selectedIds,
+  onToggle,
+  onStart,
+  onReset,
+  onAddFiles,
+  onBackToList,
+  listCount,
+}: ParsePreviewProps) {
+  const addInputRef = useRef<HTMLInputElement>(null);
   const selected = new Set(selectedIds);
   const questions = useMemo(() => getTestQuestions(test, selectedIds), [test, selectedIds]);
   const duration = selectedIds.length * PASSAGE_MINUTES * 60;
@@ -38,18 +58,52 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
 
   return (
     <div className={styles.preview}>
+      {onBackToList && (
+        <button className={styles.backToList} onClick={onBackToList} type="button">
+          <ArrowLeft size={14} />
+          Back to file list ({listCount ?? 0} files)
+        </button>
+      )}
+
       <div className={styles.fileBar}>
         <div className={styles.fileIcon}>
           <FileText size={20} />
         </div>
         <div className={styles.fileInfo}>
           <strong>{test.fileName}</strong>
-          <span>{test.fileType.toUpperCase()} · Đã đọc xong</span>
+          <span>{test.fileType.toUpperCase()} · Ready</span>
         </div>
-        <button className={styles.changeFile} onClick={onReset} type="button">
-          <RefreshCw size={14} />
-          Đổi file
-        </button>
+        <div className={styles.fileBarActions}>
+          {onAddFiles && (
+            <>
+              <input
+                ref={addInputRef}
+                type="file"
+                multiple
+                accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"
+                hidden
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? []);
+                  if (files.length) onAddFiles(files);
+                  event.target.value = "";
+                }}
+              />
+              <button
+                className={styles.addMoreButton}
+                onClick={() => addInputRef.current?.click()}
+                type="button"
+                title="Add files to merge or pick from a list"
+              >
+                <FilePlus2 size={14} />
+                Add files
+              </button>
+            </>
+          )}
+          <button className={styles.changeFile} onClick={onReset} type="button">
+            <RefreshCw size={14} />
+            Change file
+          </button>
+        </div>
       </div>
 
       <div className={styles.stats}>
@@ -57,44 +111,44 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
           <BookOpen size={17} />
           <span>
             <strong>{test.passages.length}</strong>
-            Passage
+            Passages
           </span>
         </div>
         <div className={styles.stat}>
           <ListChecks size={17} />
           <span>
             <strong>{questions.length}</strong>
-            Câu hỏi đã chọn
+            Questions
           </span>
         </div>
         <div className={styles.stat}>
           <Clock3 size={17} />
           <span>
             <strong>{selectedIds.length * PASSAGE_MINUTES}</strong>
-            Phút
+            Minutes
           </span>
         </div>
         <div className={cn(styles.stat, test.completeAnswerKey ? styles.statGood : styles.statWarn)}>
           {test.completeAnswerKey ? <CheckCircle2 size={17} /> : <ShieldQuestion size={17} />}
           <span>
-            <strong>{test.completeAnswerKey ? "Có" : test.answerKeyFound ? "Một phần" : "Không"}</strong>
-            Đáp án
+            <strong>{test.completeAnswerKey ? "Full" : test.answerKeyFound ? "Partial" : "None"}</strong>
+            Answer key
           </span>
         </div>
       </div>
 
       <div className={styles.sectionHead}>
         <div>
-          <h3>{needsSelection ? "Chọn passage sẽ thi" : "Cấu trúc bài thi"}</h3>
+          <h3>{needsSelection ? "Select passages to practice" : "Test structure"}</h3>
           <p>
             {needsSelection
-              ? `File có ${test.passages.length} passages. Bỏ chọn những passage bạn muốn bỏ qua; thời gian tự tính lại.`
-              : "Toàn bộ passage trong file sẽ được đưa vào bài thi."}
+              ? `This file contains ${test.passages.length} passages. Uncheck any passages to skip; duration updates automatically.`
+              : "All detected passages in this file will be included in the test."}
           </p>
         </div>
         {needsSelection && (
           <span className={styles.selectionCount}>
-            {selectedIds.length}/{test.passages.length} đã chọn
+            {selectedIds.length}/{test.passages.length} selected
           </span>
         )}
       </div>
@@ -126,7 +180,8 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
               <span className={styles.passageInfo}>
                 <strong>{passage.title || `Reading Passage ${passage.number}`}</strong>
                 <span>
-                  {passage.wordCount.toLocaleString("vi-VN")} từ · {passageQuestions.length} câu
+                  {passage.wordCount.toLocaleString("en-US")} words · {passageQuestions.length}{" "}
+                  {passageQuestions.length === 1 ? "question" : "questions"}
                 </span>
               </span>
               {!needsSelection && <CheckCircle2 size={18} className={styles.selectedIcon} />}
@@ -138,7 +193,7 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
       <details className={styles.details}>
         <summary>
           <ChevronDown size={15} />
-          Xem chi tiết dạng câu hỏi
+          View question type breakdown
         </summary>
         <div className={styles.groupList}>
           {test.passages.map((passage) =>
@@ -146,9 +201,10 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
               <div key={group.id} className={styles.groupRow}>
                 <span>Passage {passage.number}</span>
                 <strong>
-                  {QUESTION_TYPE_LABELS[group.type]} · Câu {group.rangeStart}–{group.rangeEnd}
+                  {EN_TYPE_OVERRIDES[group.type] ?? QUESTION_TYPE_LABELS[group.type]} · Q
+                  {group.rangeStart}–{group.rangeEnd}
                 </strong>
-                <span>{group.questions.length} câu</span>
+                <span>{group.questions.length} Qs</span>
               </div>
             )),
           )}
@@ -159,7 +215,7 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
         <div className={styles.warnings}>
           <div className={styles.warningTitle}>
             <AlertTriangle size={16} />
-            Lưu ý khi đọc file
+            Parsing notes
           </div>
           <ul>
             {test.warnings.map((warning) => (
@@ -171,21 +227,25 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
 
       <div className={styles.previewFooter}>
         <div className={styles.durationBox}>
-          <span>Thời gian làm bài</span>
+          <span>Test duration</span>
           <strong>{formatDuration(duration)}</strong>
-          <small>{selectedIds.length} passage × {PASSAGE_MINUTES} phút</small>
+          <small>
+            {selectedIds.length} {selectedIds.length === 1 ? "passage" : "passages"} ×{" "}
+            {PASSAGE_MINUTES} min
+          </small>
         </div>
         <div className={styles.footerActions}>
           <Button variant="secondary" onClick={onReset} type="button">
-            Chọn file khác
+            Choose another
           </Button>
           <Button
+            variant="brand"
             size="lg"
             onClick={onStart}
             disabled={selectedIds.length === 0 || questions.length === 0}
             iconRight={<ArrowRight size={17} />}
           >
-            Bắt đầu làm bài
+            Start test
           </Button>
         </div>
       </div>
@@ -195,8 +255,8 @@ export function ParsePreview({ test, selectedIds, onToggle, onStart, onReset }: 
           <KeyRound size={16} />
           <span>
             {test.answerKeyFound
-              ? "File chỉ có đáp án một phần. Sau khi nộp, bạn sẽ tự chấm các câu còn thiếu."
-              : "File không có đáp án. Sau khi nộp, bài làm chuyển sang chế độ Review để bạn tự chấm từng câu."}
+              ? "Only a partial answer key was detected. Unmatched questions can be self-checked after submission."
+              : "No answer key detected. After submitting, you can self-grade each question in Review mode."}
           </span>
         </div>
       )}

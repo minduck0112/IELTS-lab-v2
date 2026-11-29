@@ -25,19 +25,19 @@ export function formatDuration(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const minutes = Math.floor(safe / 60);
   const seconds = safe % 60;
-  if (minutes === 0) return `${seconds} giây`;
-  return `${minutes} phút${seconds ? ` ${seconds} giây` : ""}`;
+  if (minutes === 0) return `${seconds} sec`;
+  return `${minutes} min${seconds ? ` ${seconds} sec` : ""}`;
 }
 
 export function formatDateTime(timestamp: number) {
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat("en-US", {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(timestamp));
 }
 
 export function formatDate(timestamp: number) {
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
   }).format(new Date(timestamp));
 }

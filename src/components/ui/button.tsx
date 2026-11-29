@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import styles from "./button.module.css";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "dark" | "outline";
+type Variant = "primary" | "brand" | "secondary" | "ghost" | "danger" | "dark" | "outline";
 type Size = "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -33,7 +33,7 @@ export function Button({
       {...props}
     >
       {loading ? <span className={styles.spinner} aria-hidden="true" /> : iconLeft}
-      <span>{children}</span>
+      <span className={styles.label}>{children}</span>
       {!loading && iconRight}
     </button>
   );

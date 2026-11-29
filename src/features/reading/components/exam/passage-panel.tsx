@@ -38,9 +38,9 @@ interface PassagePanelProps {
 }
 
 const COLORS: Array<{ value: Color; label: string }> = [
-  { value: "yellow", label: "Vàng" },
-  { value: "green", label: "Xanh" },
-  { value: "pink", label: "Hồng" },
+  { value: "yellow", label: "Yellow" },
+  { value: "green", label: "Green" },
+  { value: "pink", label: "Pink" },
 ];
 
 function clamp(value: number, min: number, max: number) {
@@ -282,7 +282,7 @@ export function PassagePanel({
         >
           <span className={styles.toolbarLabel}>
             <Highlighter size={13} />
-            Tô sáng
+            Highlight
           </span>
           {COLORS.map((color) => (
             <button
@@ -290,13 +290,13 @@ export function PassagePanel({
               className={cn(styles.colorButton, styles[`color_${color.value}`])}
               onClick={() => applyHighlight(color.value)}
               title={color.label}
-              aria-label={`Tô sáng ${color.label}`}
+              aria-label={`Highlight ${color.label}`}
             />
           ))}
           <span className={styles.toolbarDivider} />
-          <button className={styles.noteButton} onClick={openNewNote} title="Thêm ghi chú">
+          <button className={styles.noteButton} onClick={openNewNote} title="Add note">
             <MessageSquareText size={14} />
-            Ghi chú
+            Note
           </button>
           <button
             className={styles.toolbarClose}
@@ -304,7 +304,7 @@ export function PassagePanel({
               setToolbar(null);
               window.getSelection()?.removeAllRanges();
             }}
-            aria-label="Đóng"
+            aria-label="Close"
           >
             <X size={13} />
           </button>
@@ -321,8 +321,8 @@ export function PassagePanel({
           }}
         >
           <div className={styles.noteEditorHead}>
-            <strong>{noteDraft.mode === "new" ? "Ghi chú mới" : "Sửa ghi chú"}</strong>
-            <button onClick={() => setNoteDraft(null)} aria-label="Đóng ghi chú">
+            <strong>{noteDraft.mode === "new" ? "New note" : "Edit note"}</strong>
+            <button onClick={() => setNoteDraft(null)} aria-label="Close note">
               <X size={14} />
             </button>
           </div>
@@ -337,7 +337,7 @@ export function PassagePanel({
                     noteDraft.color === color.value && styles.noteColorActive,
                   )}
                   onClick={() => setNoteDraft({ ...noteDraft, color: color.value })}
-                  aria-label={`Màu ${color.label}`}
+                  aria-label={`${color.label} color`}
                 />
               ))}
             </div>
@@ -345,7 +345,7 @@ export function PassagePanel({
           <textarea
             value={noteDraft.text}
             onChange={(event) => setNoteDraft({ ...noteDraft, text: event.target.value })}
-            placeholder="Ghi chú cho đoạn đã chọn..."
+            placeholder="Write a note for the selected text..."
             rows={4}
             autoFocus
           />
@@ -354,37 +354,37 @@ export function PassagePanel({
               <button
                 className={styles.noteDelete}
                 onClick={() => deleteNote(noteDraft.id!)}
-                title="Xóa ghi chú"
+                title="Delete note"
               >
                 <Trash2 size={14} />
               </button>
             )}
             <button className={styles.noteCancel} onClick={() => setNoteDraft(null)}>
-              Hủy
+              Cancel
             </button>
             <button
               className={styles.noteSave}
               onClick={saveNoteDraft}
               disabled={!noteDraft.text.trim()}
             >
-              Lưu
+              Save
             </button>
           </div>
         </div>
       )}
 
       {notesOpen && (
-        <aside className={styles.notesDrawer} aria-label="Danh sách ghi chú">
+        <aside className={styles.notesDrawer} aria-label="Notes list">
           <div className={styles.notesHead}>
-            <strong>Ghi chú ({annotation.notes.length})</strong>
-            <button onClick={onCloseNotes} aria-label="Đóng danh sách ghi chú">
+            <strong>Notes ({annotation.notes.length})</strong>
+            <button onClick={onCloseNotes} aria-label="Close notes drawer">
               <X size={15} />
             </button>
           </div>
           {annotation.notes.length === 0 ? (
             <div className={styles.notesEmpty}>
               <StickyNote size={22} />
-              <p>Bôi đen văn bản rồi chọn biểu tượng ghi chú để thêm.</p>
+              <p>Select text in the passage and choose Note to add one.</p>
             </div>
           ) : (
             <div className={styles.notesList}>
@@ -397,7 +397,7 @@ export function PassagePanel({
                   <button
                     className={styles.noteItemDelete}
                     onClick={() => deleteNote(note.id)}
-                    aria-label="Xóa ghi chú"
+                    aria-label="Delete note"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -407,7 +407,7 @@ export function PassagePanel({
           )}
           <button className={styles.clearHighlights} onClick={resetHighlights}>
             <Eraser size={14} />
-            Xóa tất cả tô sáng & ghi chú
+            Clear all highlights &amp; notes
           </button>
         </aside>
       )}
