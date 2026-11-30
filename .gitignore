@@ -3,9 +3,11 @@ node_modules/
 out/
 build/
 dist/
+coverage/
 *.tsbuildinfo
 .env
 .env*.local
 .vercel
 .DS_Store
+*.log
 AGENTS.md

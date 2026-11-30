@@ -16,19 +16,31 @@ export function SiteHeader({
   const closeTimeoutRef = useRef<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const frameRef = useRef<number | null>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
 
   const isHome = active === "home";
 
   const handleHeaderMouseMove = (event: ReactMouseEvent<HTMLElement>) => {
-    const el = headerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-    el.style.setProperty("--my", `${event.clientY - rect.top}px`);
-    el.style.setProperty("--mouse-opacity", "1");
+    pointerRef.current = { x: event.clientX, y: event.clientY };
+    if (frameRef.current !== null) return;
+
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      const el = headerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${pointerRef.current.x - rect.left}px`);
+      el.style.setProperty("--my", `${pointerRef.current.y - rect.top}px`);
+      el.style.setProperty("--mouse-opacity", "1");
+    });
   };
 
   const handleHeaderMouseLeave = () => {
+    if (frameRef.current !== null) {
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
     const el = headerRef.current;
     if (!el) return;
     el.style.setProperty("--mouse-opacity", "0");
@@ -55,6 +67,9 @@ export function SiteHeader({
     return () => {
       if (closeTimeoutRef.current !== null) {
         window.clearTimeout(closeTimeoutRef.current);
+      }
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
       }
     };
   }, []);

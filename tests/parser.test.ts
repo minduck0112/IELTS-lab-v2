@@ -330,7 +330,7 @@ describe("parser regression fixes", () => {
     const { normalizeDocumentText } = await import("@/lib/parser/normalize");
 
     const fileBytes = await readFile(
-      "public/assets/aistudio/IE_Reading_The_Impact_of_the_Potato_FULL_KEY_fea25699.pdf",
+      new URL("./fixtures/potato-reading.pdf", import.meta.url),
     );
     const loadingTask = pdfjs.getDocument({
       data: new Uint8Array(fileBytes),

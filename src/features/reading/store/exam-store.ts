@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { PASSAGE_SECONDS } from "@/lib/constants";
 import type {
   ExamResult,
@@ -43,6 +43,65 @@ const emptyReview = (): ReviewState => ({
   explanations: {},
   updatedAt: Date.now(),
 });
+
+const SESSION_STORAGE_WRITE_DELAY = 250;
+
+function createDebouncedSessionStorage(): StateStorage {
+  const pending = new Map<string, string>();
+  let timer: number | null = null;
+
+  const flush = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (pending.size === 0) return;
+
+    for (const [key, value] of pending) {
+      try {
+        window.sessionStorage.setItem(key, value);
+      } catch {
+        // Ignore quota or privacy-mode errors.
+      }
+    }
+    pending.clear();
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flush();
+    });
+  }
+
+  return {
+    getItem: (name) => {
+      const queued = pending.get(name);
+      if (queued !== undefined) return queued;
+      try {
+        return window.sessionStorage.getItem(name);
+      } catch {
+        return null;
+      }
+    },
+    setItem: (name, value) => {
+      pending.set(name, value);
+      if (timer === null) {
+        timer = window.setTimeout(flush, SESSION_STORAGE_WRITE_DELAY);
+      }
+    },
+    removeItem: (name) => {
+      pending.delete(name);
+      try {
+        window.sessionStorage.removeItem(name);
+      } catch {
+        // Ignore storage access errors.
+      }
+    },
+  };
+}
+
+const debouncedSessionStorage = createDebouncedSessionStorage();
 
 const memoryStorage: Storage = (() => {
   const map = new Map<string, string>();
@@ -228,7 +287,7 @@ export const useExamStore = create<ExamState>()(
       version: 1,
       skipHydration: true,
       storage: createJSONStorage(() =>
-        typeof window === "undefined" ? memoryStorage : window.sessionStorage,
+        typeof window === "undefined" ? memoryStorage : debouncedSessionStorage,
       ),
       partialize: (state) => ({
         test: state.test,

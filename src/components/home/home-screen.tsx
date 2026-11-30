@@ -12,12 +12,11 @@ export function HomeScreen() {
       <main className={styles.main}>
         <section className={styles.hero} aria-label="Introduction">
           <Image
-            src="/assets/aistudio/Thi_t_k__ch_a_c__t_n_a3956bcf.png"
-            alt="Historic New York street looking toward the Flatiron Building and classic brick and stone facades"
+            src="/assets/hero-nyc-street.webp"
+            alt="Historic New York street with brick facades and traffic lights at dusk"
             fill
             priority
             sizes="100vw"
-            referrerPolicy="no-referrer"
             className={styles.heroImage}
           />
           <div className={styles.heroScrim} aria-hidden="true" />

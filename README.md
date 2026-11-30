@@ -1,5 +1,8 @@
 # IELTS Reading Lab
 
+[![CI](https://github.com/minduck0112/IELTS-lab-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/minduck0112/IELTS-lab-v2/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Ứng dụng web luyện thi **IELTS Reading** mô phỏng giao diện thi trên máy tính (computer-based). Chỉ cần tải lên file đề thi `.doc`, `.docx` hoặc `.pdf` (hỗ trợ cả PDF dạng scan thông qua OCR), hệ thống sẽ tự động phân tích passage, câu hỏi, đáp án và dựng thành một bài thi hoàn chỉnh có đồng hồ đếm ngược, highlight, ghi chú, chấm điểm và lưu lịch sử ngay trên trình duyệt.
 
 > Không cần tạo tài khoản, không quảng cáo. Dữ liệu bài làm, highlight và lịch sử được lưu riêng tư trên thiết bị của bạn.
@@ -46,6 +49,20 @@
 
 ---
 
+## Tối ưu hiệu năng & vận hành
+
+- **Ảnh hero:** nén từ PNG 21.8 MB xuống WebP 205 KB (giảm ~99%), đồng thời để `next/image` tự phục vụ AVIF/WebP theo kích thước màn hình.
+- **Dọn asset:** xoá toàn bộ ảnh/PDF không còn được tham chiếu (khoảng 4.4 MB) khỏi repo và bundle deploy.
+- **Font:** dùng biến thể variable của Google Fonts (1 file/family thay vì 10 file weight), vẫn giữ `display: swap`.
+- **Trạng thái thi:** ghi `sessionStorage` được debounce 250 ms và flush khi ẩn tab/rời trang, tránh serialize lại toàn bộ đề sau mỗi phím gõ.
+- **Đồng hồ:** chỉ cập nhật state khi giây hiển thị thay đổi (1 lần/giây thay vì 4 lần/giây), giảm re-render màn hình thi.
+- **Header:** hiệu ứng hover dùng `requestAnimationFrame` thay vì đọc layout + ghi CSS ở mỗi sự kiện chuột.
+- **API OCR:** giới hạn 30 request / 10 phút / IP, chặn request cross-origin, giới hạn `Content-Length`, không trả chi tiết lỗi server ra client.
+- **SEO:** metadata đầy đủ (Open Graph, Twitter card, canonical), `sitemap.xml`, `robots.txt`, web manifest, favicon, JSON-LD và noindex cho các trang phiên thi.
+- **Vận hành:** security headers trong `next.config.ts`, cache dài hạn cho worker PDF/asset, CI lint + typecheck + test + build trên mỗi push/PR.
+
+---
+
 ## Công nghệ sử dụng
 
 - **Framework**: Next.js 16 (App Router), React 19, TypeScript
@@ -65,8 +82,8 @@
 
 1. **Clone repository và cài đặt thư viện**
    ```bash
-   git clone <your-repo-url>
-   cd ielts-reading-lab
+   git clone https://github.com/minduck0112/IELTS-lab-v2.git
+   cd IELTS-lab-v2
    npm install
    ```
 
@@ -81,6 +98,8 @@
    ```
    > **Lưu ý:** `GEMINI_API_KEY` chỉ dùng ở phía server (`/api/pdf/ocr`) cho tính năng nhận diện văn bản từ PDF scan/ảnh. Nếu bạn chỉ dùng file `.doc`, `.docx` hoặc `.pdf` có sẵn lớp text, ứng dụng vẫn hoạt động bình thường mà không cần key này.
 
+   Tuỳ chọn, đặt `NEXT_PUBLIC_SITE_URL` (ví dụ `https://ielts-lab.example.com`) để canonical link, `sitemap.xml` và `robots.txt` dùng đúng domain. Trên Vercel, giá trị này được suy ra tự động từ `VERCEL_PROJECT_PRODUCTION_URL`.
+
 3. **Khởi chạy môi trường phát triển**
    ```bash
    npm run dev
@@ -90,12 +109,15 @@
 ### Các lệnh khác
 
 ```bash
-npm run lint     # Kiểm tra lỗi ESLint
-npm test         # Chạy unit test cho parser và scoring (Vitest)
-npm run build    # Build bản production
-npm start        # Chạy bản production sau khi build
-npm run sample   # Tạo lại file đề mẫu tại public/samples/ielts-reading-demo.docx
+npm run lint      # Kiểm tra lỗi ESLint
+npm run typecheck # Kiểm tra TypeScript
+npm test          # Chạy unit test cho parser và scoring (Vitest)
+npm run build     # Build bản production
+npm start         # Chạy bản production sau khi build
+npm run sample    # Tạo lại file đề mẫu tại public/samples/ielts-reading-demo.docx
 ```
+
+> Dev server mặc định chỉ lắng nghe `localhost:3000`. Nếu cần truy cập từ điện thoại trong cùng mạng LAN, chạy `npm run dev -- -H 0.0.0.0`.
 
 Bạn có thể thử nghiệm nhanh bằng file đề mẫu có sẵn tại `public/samples/ielts-reading-demo.docx` (gồm 3 passage, 23 câu hỏi và đầy đủ đáp án).
 
@@ -111,6 +133,10 @@ src/
     exam/                 # Phòng thi chia đôi màn hình
     review/               # Trang xem kết quả, tự chấm & ghi chú giải thích
     history/              # Trang thống kê & lịch sử bài làm
+    robots.ts             # robots.txt
+    sitemap.ts            # sitemap.xml
+    manifest.ts           # Web app manifest
+    icon.png              # Favicon / app icon
     page.tsx              # Trang chủ
   components/             # Component dùng chung (SiteHeader, Logo, Button, Modal, HomeScreen)
   features/reading/
@@ -121,13 +147,16 @@ src/
       history/            # Danh sách & modal chi tiết lịch sử
     history/              # Tương tác IndexedDB & lưu bài làm
     hooks/                # Hook đồng hồ đếm ngược (useExamTimer)
-    store/                # Zustand exam store
+    store/                # Zustand exam store (persist có debounce)
   lib/
     parser/               # Bộ phân tích .doc, .docx, .pdf, bố cục cột, passage, câu hỏi & đáp án
     gemini.ts             # Khởi tạo Gemini client phía server
+    rate-limit.ts         # Giới hạn tần suất API OCR
+    site.ts               # URL & metadata dùng chung cho SEO
     scoring.ts            # Chuẩn hóa & chấm điểm đáp án
     types.ts              # Định nghĩa kiểu dữ liệu dùng chung
 tests/                    # Unit test cho parser, pdf-layout và scoring
+.github/workflows/ci.yml  # Lint + typecheck + test + build
 ```
 
 ---
