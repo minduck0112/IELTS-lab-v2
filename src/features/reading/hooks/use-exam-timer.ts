@@ -20,7 +20,14 @@ export function useExamTimer({ startedAt, durationSeconds, active, onExpire }: U
 
   useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    const tick = () => {
+      const current = Date.now();
+      setNow((previous) =>
+        Math.floor(current / 1000) === Math.floor(previous / 1000) ? previous : current,
+      );
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
     return () => window.clearInterval(timer);
   }, [active]);
 

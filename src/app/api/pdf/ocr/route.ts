@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/constants";
 import { getGeminiClient, OCR_MODEL } from "@/lib/gemini";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -8,6 +9,9 @@ export const maxDuration = 60;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 const MAX_BATCH_IMAGES = 16;
 const MAX_BATCH_IMAGE_BYTES = 20 * 1024 * 1024;
+const OCR_RATE_LIMIT = 30;
+const OCR_RATE_WINDOW_MS = 10 * 60 * 1000;
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const SYSTEM_INSTRUCTION = [
   "You are a precise OCR transcription engine for IELTS Reading exam documents.",
@@ -43,17 +47,74 @@ function getErrorMessage(error: unknown, status: number): string {
   if (status === 413 || /payload|too large|size/i.test(raw)) {
     return "The scanned PDF exceeds the OCR upload limit. Try compressing or splitting the file.";
   }
+  if (status >= 500) {
+    return "The OCR service could not process this file right now. Please try again.";
+  }
   return raw || "Unable to recognize text from the scanned PDF. Please try again.";
 }
 
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    return forwarded.split(",")[0]?.trim() || "unknown";
+  }
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function isSameOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+
+  const host = req.headers.get("host");
+  if (!host) return false;
+
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
+  if (!isSameOrigin(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin OCR requests are not allowed." },
+      { status: 403, headers: NO_STORE },
+    );
+  }
+
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD_BYTES + 1024 * 1024) {
+    return NextResponse.json(
+      { error: `File exceeds ${MAX_UPLOAD_MB} MB.` },
+      { status: 413, headers: NO_STORE },
+    );
+  }
+
+  const limit = rateLimit(
+    `pdf-ocr:${getClientIp(req)}`,
+    OCR_RATE_LIMIT,
+    OCR_RATE_WINDOW_MS,
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: "Too many OCR requests. Please wait a few minutes before trying again.",
+      },
+      {
+        status: 429,
+        headers: { ...NO_STORE, "Retry-After": String(limit.retryAfterSeconds) },
+      },
+    );
+  }
+
   let formData: FormData;
   try {
     formData = await req.formData();
   } catch {
     return NextResponse.json(
       { error: "Invalid upload payload or file size exceeds the allowed limit." },
-      { status: 400 },
+      { status: 400, headers: NO_STORE },
     );
   }
 
@@ -163,10 +224,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ text });
+    return NextResponse.json({ text }, { headers: NO_STORE });
   } catch (error) {
     const status = getErrorStatus(error);
     const message = getErrorMessage(error, status);
-    return NextResponse.json({ error: message }, { status: status === 500 && message.includes("GEMINI_API_KEY") ? 503 : status });
+
+    if (status >= 500) {
+      console.error("[pdf-ocr]", error);
+    }
+
+    return NextResponse.json(
+      { error: message },
+      {
+        status: status === 500 && message.includes("GEMINI_API_KEY") ? 503 : status,
+        headers: NO_STORE,
+      },
+    );
   }
 }
