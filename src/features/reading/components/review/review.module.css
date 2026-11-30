@@ -1,5 +1,5 @@
 .reviewPage {
-  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100dvh - var(--header-height));
   padding: 30px 0 70px;
   background:
     radial-gradient(circle at 85% 0%, rgba(29, 95, 138, 0.06), transparent 30%),
@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 100vh;
+  min-height: 100dvh;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
@@ -842,13 +842,45 @@
   }
 }
 
+@media (max-width: 768px) {
+  .filterBar {
+    position: static;
+  }
+
+  .backLink,
+  .historyButton {
+    min-height: 42px;
+  }
+
+  .filterTabs button {
+    min-height: 38px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+
+  .gradeButton {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 12px;
+  }
+
+  .explanationBox textarea {
+    font-size: 16px;
+  }
+}
+
 @media (max-width: 640px) {
   .reviewPage {
-    padding-top: 18px;
+    padding: 16px 0 48px;
+  }
+
+  .topActions {
+    margin-bottom: 14px;
   }
 
   .summary {
-    padding: 22px 18px;
+    padding: 20px 16px;
+    gap: 20px;
   }
 
   .summary h1 {
@@ -861,7 +893,7 @@
   }
 
   .scorePanel {
-    padding-top: 20px;
+    padding-top: 18px;
   }
 
   .scoreRing {
@@ -873,10 +905,19 @@
     font-size: 36px;
   }
 
+  .scoreStats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .scoreStats > div {
+    padding: 9px 6px;
+  }
+
   .filterBar {
-    top: 64px;
     gap: 8px;
     padding: 8px;
+    margin: 16px 0 14px;
   }
 
   .filterLabel {
@@ -896,7 +937,7 @@
   }
 
   .statusBadge {
-    margin-left: 0;
+    margin-left: auto;
   }
 
   .bottomActions {
@@ -906,5 +947,6 @@
 
   .bottomActions > button {
     width: 100%;
+    min-height: 46px;
   }
 }

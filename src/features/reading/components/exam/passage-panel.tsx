@@ -81,7 +81,7 @@ export function PassagePanel({
   }, [passage.id]);
 
   useEffect(() => {
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (toolbarRef.current?.contains(target) || noteEditorRef.current?.contains(target)) {
         return;
@@ -89,8 +89,8 @@ export function PassagePanel({
       setToolbar(null);
       setNoteDraft(null);
     };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
 
   const persist = (notes: HighlightNote[]) => {
@@ -99,25 +99,56 @@ export function PassagePanel({
   };
 
   const positionForRect = (rect: DOMRect) => {
-    const width = 230;
+    const width = Math.min(256, window.innerWidth - 24);
+    const preferredTop = rect.top - 54;
+    const fallbackTop = rect.bottom + 10;
+    const top =
+      preferredTop >= 62
+        ? preferredTop
+        : clamp(fallbackTop, 62, Math.max(62, window.innerHeight - 120));
     return {
-      top: clamp(rect.top - 48, 8, window.innerHeight - 62),
-      left: clamp(rect.left + rect.width / 2 - width / 2, 8, window.innerWidth - width - 8),
+      top,
+      left: clamp(rect.left + rect.width / 2 - width / 2, 12, window.innerWidth - width - 12),
     };
   };
 
-  const handleMouseUp = () => {
+  const syncSelectionToolbar = () => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+    if (!selection.toString().trim()) return;
     const range = selection.getRangeAt(0);
     if (!contentRef.current?.contains(range.commonAncestorContainer)) return;
     const rect = range.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    if (!rect.width && !rect.height) return;
 
     pendingRangeRef.current = range.cloneRange();
     setToolbar(positionForRect(rect));
     setNoteDraft(null);
   };
+
+  useEffect(() => {
+    let timer: number | null = null;
+    const onSelectionChange = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+          return;
+        }
+        const range = selection.getRangeAt(0);
+        if (!contentRef.current?.contains(range.commonAncestorContainer)) return;
+        const rect = range.getBoundingClientRect();
+        if (!rect.width && !rect.height) return;
+        pendingRangeRef.current = range.cloneRange();
+        setToolbar(positionForRect(rect));
+      }, 160);
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener("selectionchange", onSelectionChange);
+    };
+  }, []);
 
   const wrapSelection = (color: Color, note?: HighlightNote) => {
     const range = pendingRangeRef.current;
@@ -259,13 +290,13 @@ export function PassagePanel({
         className={styles.passageScroll}
         onScroll={() => {
           setToolbar(null);
-          setNoteDraft(null);
         }}
       >
         <div
           ref={contentRef}
           className={styles.passageContent}
-          onMouseUp={handleMouseUp}
+          onMouseUp={syncSelectionToolbar}
+          onTouchEnd={() => window.setTimeout(syncSelectionToolbar, 60)}
           onClick={(event) => openExistingNote(event.target)}
         />
         <div className={styles.passageEnd}>

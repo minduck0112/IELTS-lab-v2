@@ -75,3 +75,13 @@
 .logoExam .labMark {
   font-size: 17.5px;
 }
+
+@media (max-width: 480px) {
+  .ieltsMark {
+    font-size: 23px;
+  }
+
+  .labMark {
+    font-size: 19px;
+  }
+}

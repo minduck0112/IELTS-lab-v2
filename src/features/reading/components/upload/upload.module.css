@@ -1,7 +1,7 @@
 .pageRoot {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100dvh - var(--header-height));
   background: var(--canvas);
 }
 
@@ -1523,6 +1523,40 @@ button.skillCard:hover .skillFooter svg {
   }
 }
 
+@media (max-width: 768px) {
+  .backToSkills,
+  .backToList,
+  .addMoreButton,
+  .changeFile,
+  .inspectBtn {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  .iconAction,
+  .iconActionDanger {
+    width: 40px;
+    height: 40px;
+  }
+
+  .modeTab {
+    min-height: 42px;
+    height: auto;
+    padding: 8px 10px;
+  }
+
+  .footerLinks {
+    flex-wrap: wrap;
+    gap: 8px 18px;
+  }
+
+  .footerLinks a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+}
+
 @media (max-width: 640px) {
   .practiceSection {
     padding: 24px 0 38px;
@@ -1530,12 +1564,40 @@ button.skillCard:hover .skillFooter svg {
 
   .skillCard {
     min-height: auto;
-    padding: 22px;
+    padding: 20px;
   }
 
   .resumeBanner,
-  .submittedBanner {
+  .submittedBanner,
+  .resumeCard,
+  .submittedCard {
     flex-wrap: wrap;
+  }
+
+  .resumeBanner > button,
+  .resumeCard > button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .submittedActions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    margin-left: 0;
+    padding-top: 6px;
+    border-top: 1px solid rgba(21, 115, 71, 0.16);
+    text-align: left;
+  }
+
+  .submittedActions button {
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.72);
+    justify-content: center;
   }
 
   .heroActions {
@@ -1549,11 +1611,48 @@ button.skillCard:hover .skillFooter svg {
   }
 
   .uploadPanel {
-    padding: 20px;
+    padding: 16px;
+  }
+
+  .fileBar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .fileBarActions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .stats {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .multiRow {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .multiRowActions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .groupRow {
+    grid-template-columns: 1fr auto;
+    gap: 4px 10px;
+  }
+
+  .groupRow > span:first-child {
+    grid-column: 1 / -1;
+    color: var(--ielts-red);
+    font-weight: 700;
   }
 
   .previewFooter {
@@ -1576,10 +1675,13 @@ button.skillCard:hover .skillFooter svg {
   .singleTestActions {
     width: 100%;
     justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hairline);
   }
 
   .howSection {
-    padding: 44px 0 52px;
+    padding: 40px 0 48px;
   }
 }
 
@@ -1590,8 +1692,13 @@ button.skillCard:hover .skillFooter svg {
   }
 
   .dropzone {
-    min-height: 210px;
-    padding: 22px 16px;
+    min-height: 200px;
+    padding: 20px 14px;
+  }
+
+  .dropMeta {
+    flex-wrap: wrap;
+    gap: 6px 12px;
   }
 
   .footerActions {
@@ -1600,10 +1707,6 @@ button.skillCard:hover .skillFooter svg {
 
   .footerActions > * {
     width: 100%;
-  }
-
-  .resumeCard {
-    align-items: flex-start;
-    flex-wrap: wrap;
+    min-height: 46px;
   }
 }

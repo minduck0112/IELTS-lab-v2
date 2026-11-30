@@ -99,3 +99,50 @@
     transform: translateY(8px) scale(0.99);
   }
 }
+
+@media (max-width: 640px) {
+  .backdrop {
+    align-items: flex-end;
+    padding: 10px;
+  }
+
+  .panel {
+    max-height: calc(100dvh - 20px);
+    border-radius: 14px;
+  }
+
+  .header {
+    gap: 12px;
+    padding: 16px 16px 12px;
+  }
+
+  .title {
+    font-size: 17px;
+  }
+
+  .description {
+    font-size: 13px;
+  }
+
+  .close {
+    width: 44px;
+    height: 44px;
+    margin: -8px -10px -8px 0;
+  }
+
+  .body {
+    padding: 16px;
+  }
+
+  .footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+    padding: 14px 16px 16px;
+  }
+
+  .footer > button {
+    width: 100%;
+    min-height: 44px;
+  }
+}

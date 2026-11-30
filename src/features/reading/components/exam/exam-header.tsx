@@ -103,7 +103,7 @@ export function ExamHeader({
         <Button
           variant={isCritical ? "secondary" : isWarning ? "danger" : "primary"}
           size="sm"
-          className={isCritical ? styles.submitOnRed : undefined}
+          className={cn(styles.submitBtn, isCritical && styles.submitOnRed)}
           onClick={onSubmit}
           loading={submitting}
           iconLeft={<LogOut size={15} />}
