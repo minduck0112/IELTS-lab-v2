@@ -4,17 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
-  Highlighter,
   History,
   Loader2,
   PenLine,
   PlayCircle,
   TriangleAlert,
-  UploadCloud,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
@@ -33,27 +30,47 @@ type Phase = "idle" | "parsing" | "preview" | "multi";
 
 const STEPS = [
   {
-    number: "01",
-    icon: UploadCloud,
-    title: "Upload Word or PDF",
+    title: "Upload a Word or PDF test",
     description:
-      "Supports .doc, .docx, and .pdf files with automatic column ordering and OCR for scanned pages.",
+      "Add a .doc, .docx or .pdf file. Multi-column layouts are put in reading order, and scanned pages are read with OCR.",
   },
   {
-    number: "02",
-    icon: BookOpenCheck,
-    title: "Review test structure",
+    title: "Check the test structure",
     description:
-      "Inspect detected passages, question counts, and answer keys, or combine multiple files into one test.",
+      "Review the passages, question counts and answer keys we detect, or combine several files into one test.",
   },
   {
-    number: "03",
-    icon: Highlighter,
-    title: "Practice & score",
+    title: "Practise and get your score",
     description:
-      "Timed split view with highlighting and notes. Auto-grades with keys or switches to self-review.",
+      "Work in a timed split screen with highlighting and notes. Answers are marked from your key, or you can self-review.",
   },
 ];
+
+function Breadcrumb({ current }: { current?: string }) {
+  return (
+    <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+      <ol>
+        <li>
+          <Link href="/">Home</Link>
+        </li>
+        <li>
+          {current ? (
+            <Link href="/practice" scroll={false}>
+              Practice
+            </Link>
+          ) : (
+            <span aria-current="page">Practice</span>
+          )}
+        </li>
+        {current && (
+          <li>
+            <span aria-current="page">{current}</span>
+          </li>
+        )}
+      </ol>
+    </nav>
+  );
+}
 
 export function UploadScreen() {
   const router = useRouter();
@@ -88,10 +105,6 @@ export function UploadScreen() {
 
   const openReading = () => {
     router.push("/practice?skill=reading", { scroll: false });
-  };
-
-  const backToSkills = () => {
-    router.push("/practice", { scroll: false });
   };
 
   const handleFiles = async (files: File[], append = false) => {
@@ -261,14 +274,19 @@ export function UploadScreen() {
           <div className="page-shell">
             {!isReadingView ? (
               <div className={styles.skillsView}>
-                <div className={styles.practiceHeader}>
-                  <div>
-                    <p className={styles.eyebrow}>Practice skills</p>
-                    <h1>Choose a skill to practice</h1>
-                    <p className={styles.practiceLede}>
-                      Select a module below to upload your test materials and begin a timed session.
-                    </p>
-                  </div>
+                <Breadcrumb />
+
+                <div className={styles.pageIntro}>
+                  <h1>Practice for your IELTS test</h1>
+                  <p className={styles.practiceLede}>
+                    Upload your own test papers and practise in a timed, computer-based exam
+                    screen with automatic scoring.
+                  </p>
+                  <nav className={styles.jumpNav} aria-label="Jump to section">
+                    <span>Jump to section</span>
+                    <a href="#skills">Choose a skill</a>
+                    <a href="#how-it-works">How it works</a>
+                  </nav>
                 </div>
 
                 {hasActiveExam && (
@@ -311,87 +329,78 @@ export function UploadScreen() {
                   </div>
                 )}
 
-                <div className={styles.skillGrid}>
-                  <button
-                    type="button"
-                    className={styles.skillCard}
-                    onClick={openReading}
-                  >
-                    <div className={styles.skillCardTop}>
+                <div className={styles.skillGrid} id="skills">
+                  <article className={styles.skillCard}>
+                    <div className={styles.skillCardHead}>
                       <span className={styles.skillIcon}>
                         <BookOpenCheck size={24} strokeWidth={1.9} />
                       </span>
-                      <span className={styles.skillMeta}>Academic &amp; General Training</span>
+                      <div>
+                        <h2>Reading</h2>
+                        <p className={styles.skillMeta}>Academic and General Training</p>
+                      </div>
                     </div>
-                    <div className={styles.skillBody}>
-                      <h2>Reading</h2>
-                      <p>
-                        Upload any .doc, .docx, or .pdf reading test. Automatically detects
-                        passages, questions, and answer keys for a timed split-screen exam.
-                      </p>
-                    </div>
-                    <div className={styles.skillFooter}>
-                      <span>Upload &amp; start Reading</span>
-                      <ArrowRight size={17} strokeWidth={2.2} />
-                    </div>
-                  </button>
+                    <ul className={styles.skillList}>
+                      <li>Upload any .doc, .docx or .pdf reading test</li>
+                      <li>Passages, questions and answer keys detected for you</li>
+                      <li>Timed split-screen exam with highlighting and notes</li>
+                      <li>Automatic scoring and answer review</li>
+                    </ul>
+                    <Button
+                      variant="brand"
+                      size="lg"
+                      className={styles.skillCta}
+                      onClick={openReading}
+                      iconRight={<ArrowRight size={17} strokeWidth={2.2} />}
+                    >
+                      Start Reading practice
+                    </Button>
+                  </article>
 
-                  <div
-                    className={`${styles.skillCard} ${styles.skillCardDisabled}`}
-                    aria-disabled="true"
-                  >
-                    <div className={styles.skillCardTop}>
+                  <article className={`${styles.skillCard} ${styles.skillCardDisabled}`}>
+                    <div className={styles.skillCardHead}>
                       <span className={`${styles.skillIcon} ${styles.skillIconMuted}`}>
                         <PenLine size={24} strokeWidth={1.9} />
                       </span>
+                      <div>
+                        <h2>Writing</h2>
+                        <p className={styles.skillMeta}>Task 1 and Task 2</p>
+                      </div>
                       <span className={styles.comingSoonLabel}>Coming soon</span>
                     </div>
-                    <div className={styles.skillBody}>
-                      <h2>Writing</h2>
-                      <p>
-                        Timed Task 1 and Task 2 practice workspace with live word counter, prompt
-                        upload, and structured self-review is currently in development.
-                      </p>
-                    </div>
-                    <div className={`${styles.skillFooter} ${styles.skillFooterMuted}`}>
-                      <span>Available in a future update</span>
-                    </div>
-                  </div>
+                    <ul className={styles.skillList}>
+                      <li>Timed writing workspace with a live word counter</li>
+                      <li>Upload your own prompts</li>
+                      <li>Structured self-review checklist</li>
+                    </ul>
+                    <p className={styles.skillNote}>Available in a future update.</p>
+                  </article>
                 </div>
               </div>
             ) : (
               <div className={styles.readingView}>
-                <div className={styles.readingTopBar}>
-                  <button type="button" className={styles.backToSkills} onClick={backToSkills}>
-                    <ArrowLeft size={15} />
-                    <span>Back to skills</span>
-                  </button>
-                </div>
+                <Breadcrumb current="Reading" />
 
                 <div className={styles.heroLayout}>
                   <div className={styles.heroCopy}>
-                    <p className={styles.eyebrow}>IELTS Reading · Computer-based practice</p>
-                    <h1>
-                      Practice IELTS Reading{" "}
-                      <span className={styles.heroAccent}>like test day.</span>
-                    </h1>
+                    <h1>IELTS Reading practice</h1>
                     <p className={styles.lede}>
-                      Upload your Word or PDF reading test. IELTS Lab detects passages, questions,
-                      and answer keys—including multi-column layouts and scanned PDFs—and turns
-                      them into a timed computer-based exam.
+                      Upload your Word or PDF reading test and practise on a computer-based exam
+                      screen. We detect the passages, questions and answer keys for you, including
+                      multi-column layouts and scanned PDFs.
                     </p>
 
                     <ul className={styles.heroPoints}>
                       <li>
-                        <CheckCircle2 size={16} />
-                        Word, PDF &amp; OCR scan
+                        <CheckCircle2 size={18} />
+                        Works with Word, PDF and scanned pages
                       </li>
                       <li>
-                        <CheckCircle2 size={16} />
-                        Automatic scoring
+                        <CheckCircle2 size={18} />
+                        Automatic scoring when an answer key is found
                       </li>
                       <li>
-                        <CheckCircle2 size={16} />
+                        <CheckCircle2 size={18} />
                         Saved privately on your device
                       </li>
                     </ul>
@@ -400,11 +409,8 @@ export function UploadScreen() {
                   <div className={styles.heroPanelWrap}>
                     <div className={styles.uploadPanel} id="upload-panel">
                       <div className={styles.panelTop}>
-                        <div>
-                          <span className={styles.panelKicker}>Test builder</span>
-                          <h2>Create a test from Word or PDF</h2>
-                        </div>
-                        <span className={styles.panelFormat}>Word · PDF</span>
+                        <h2>Upload your test</h2>
+                        <p>.doc, .docx or .pdf</p>
                       </div>
 
                       {hasActiveExam && (
@@ -535,57 +541,47 @@ export function UploadScreen() {
 
         <section className={styles.howSection} id="how-it-works">
           <div className="page-shell">
-            <div className={styles.howHeader}>
-              <div>
-                <p className={styles.sectionKicker}>How it works</p>
-                <h2>Three steps to start practicing</h2>
-              </div>
-              <div className={styles.howHeaderRight}>
-                <p>
-                  No installation or account required. Works with text documents and scanned PDFs
-                  directly in your browser.
-                </p>
-                <Link className={styles.howLink} href="/practice?skill=reading">
-                  Open Reading uploader
-                  <ArrowRight size={15} />
-                </Link>
-              </div>
-            </div>
+            <h2>How it works</h2>
+            <p className={styles.howIntro}>
+              No installation or account needed. Everything runs in your browser, including OCR
+              for scanned PDFs.
+            </p>
 
-            <div className={styles.steps}>
-              {STEPS.map((step) => {
-                const Icon = step.icon;
-                return (
-                  <article key={step.number} className={styles.step}>
-                    <div className={styles.stepTop}>
-                      <span className={styles.stepNumber}>{step.number}.</span>
-                      <div className={styles.stepIcon} aria-hidden="true">
-                        <Icon size={18} />
-                      </div>
-                    </div>
-                    <h3>{step.title}</h3>
-                    <p>{step.description}</p>
-                  </article>
-                );
-              })}
-            </div>
+            <ol className={styles.steps}>
+              {STEPS.map((step, index) => (
+                <li key={step.title} className={styles.step}>
+                  <span className={styles.stepNumber} aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                </li>
+              ))}
+            </ol>
+
+            <Link className={styles.howLink} href="/practice?skill=reading">
+              Open the Reading uploader
+              <ArrowRight size={16} />
+            </Link>
           </div>
         </section>
       </main>
 
       <footer className={styles.footer}>
         <div className={`page-shell ${styles.footerInner}`}>
-          <div className={styles.footerBrand}>
-            <Logo inverted />
-            <span className={styles.footerNote}>
-              Private browser-based IELTS practice · No ads
-            </span>
+          <div className={styles.footerTop}>
+            <Logo />
+            <nav className={styles.footerLinks} aria-label="Footer navigation">
+              <Link href="/practice">Practice</Link>
+              <Link href="/history">History</Link>
+              <Link href="/practice#how-it-works">How it works</Link>
+            </nav>
           </div>
-          <nav className={styles.footerLinks} aria-label="Footer navigation">
-            <Link href="/practice">Practice</Link>
-            <Link href="/history">History</Link>
-            <Link href="/practice#how-it-works">How it works</Link>
-          </nav>
+          <p className={styles.footerNote}>
+            IELTS Lab is an independent, private practice tool with no ads. It is not affiliated
+            with or endorsed by the IELTS partners. IELTS is a registered trade mark of its
+            owners.
+          </p>
         </div>
       </footer>
     </div>
