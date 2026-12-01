@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -107,10 +108,20 @@ export function HistoryScreen() {
     <>
       <SiteHeader active="history" />
       <main className={styles.historyPage}>
-        <div className={`page-shell ${styles.historyInner}`}>
+        <div className="page-shell">
+          <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+            <ol>
+              <li>
+                <Link href="/">Home</Link>
+              </li>
+              <li>
+                <span aria-current="page">History</span>
+              </li>
+            </ol>
+          </nav>
+
           <div className={styles.pageHead}>
-            <div>
-              <span className={styles.kicker}>Stored locally in browser</span>
+            <div className={styles.pageIntro}>
               <h1>Attempt History</h1>
               <p>
                 Every test attempt is saved privately on this device. No account is required and no
@@ -121,9 +132,8 @@ export function HistoryScreen() {
               <div className={styles.headActions}>
                 <Button
                   variant="outline"
-                  size="sm"
                   className={styles.clearAllButton}
-                  iconLeft={<Trash2 size={15} />}
+                  iconLeft={<Trash2 size={16} />}
                   onClick={() => setClearOpen(true)}
                 >
                   Clear all
@@ -153,7 +163,12 @@ export function HistoryScreen() {
               </div>
               <h2>No attempts yet</h2>
               <p>Once you submit a Reading test, your score and answers will appear here.</p>
-              <Button onClick={() => router.push("/practice")} iconRight={<ArrowRight size={16} />}>
+              <Button
+                variant="brand"
+                size="lg"
+                onClick={() => router.push("/practice")}
+                iconRight={<ArrowRight size={16} />}
+              >
                 Start your first test
               </Button>
             </div>
