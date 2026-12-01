@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -142,7 +143,12 @@ export function ReviewScreen() {
           </div>
           <h1>No test attempt to review</h1>
           <p>Complete a Reading test first, and your results will appear here.</p>
-          <Button onClick={() => router.push("/practice")} iconLeft={<ArrowLeft size={16} />}>
+          <Button
+            variant="brand"
+            size="lg"
+            onClick={() => router.push("/practice")}
+            iconLeft={<ArrowLeft size={16} />}
+          >
             Go to Practice
           </Button>
         </main>
@@ -160,18 +166,26 @@ export function ReviewScreen() {
     <>
       <SiteHeader />
       <main className={styles.reviewPage}>
-        <div className={`page-shell ${styles.reviewInner}`}>
+        <div className="page-shell">
           <div className={styles.topActions}>
-            <button onClick={() => router.push("/practice")} className={styles.backLink}>
-              <ArrowLeft size={15} />
-              Back to Practice
-            </button>
+            <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+              <ol>
+                <li>
+                  <Link href="/">Home</Link>
+                </li>
+                <li>
+                  <Link href="/practice">Practice</Link>
+                </li>
+                <li>
+                  <span aria-current="page">Results</span>
+                </li>
+              </ol>
+            </nav>
             <div className={styles.topActionRight}>
               <Button
-                variant="secondary"
-                size="sm"
+                variant="outline"
                 className={styles.historyButton}
-                iconLeft={<History size={15} />}
+                iconLeft={<History size={16} />}
                 onClick={() => router.push("/history")}
               >
                 History
@@ -202,7 +216,7 @@ export function ReviewScreen() {
                 </span>
               </div>
 
-              <div className={styles.modeNote}>
+              <div className={`${styles.modeNote} ${autoGraded ? "" : styles.modeNoteSelf}`}>
                 {autoGraded ? (
                   <>
                     <CheckCircle2 size={16} />
@@ -227,7 +241,7 @@ export function ReviewScreen() {
               <div
                 className={styles.scoreRing}
                 style={{
-                  background: `conic-gradient(${ringColor} ${scorePercent * 3.6}deg, var(--line) 0deg)`,
+                  background: `conic-gradient(${ringColor} ${scorePercent * 3.6}deg, var(--hairline) 0deg)`,
                 }}
               >
                 <div>
@@ -346,7 +360,12 @@ export function ReviewScreen() {
               </strong>
               <span>Your notes and scores are saved automatically in Attempt History.</span>
             </div>
-            <Button onClick={() => router.push("/practice")} iconRight={<ArrowRight size={16} />}>
+            <Button
+              variant="brand"
+              size="lg"
+              onClick={() => router.push("/practice")}
+              iconRight={<ArrowRight size={16} />}
+            >
               Start new test
             </Button>
           </div>
