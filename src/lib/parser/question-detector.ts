@@ -23,21 +23,37 @@ interface ParsedBlock {
   lines: string[];
 }
 
-const GROUP_MARKER = /^Questions?\s+(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\s*[:.]?\s*(.*)$/i;
+const GROUP_MARKER =
+  /^Questions?\s+(\d{1,3})(?:\s*(?:[-–—]|to|and)\s*(\d{1,3}))?\s*[:.\-–—]?\s*(.*)$/i;
 const PASSAGE_BASED_RUBRIC = /\bwhich\s+(?:is|are)\s+based\s+on\s+(?:reading\s+)?passage\b/i;
-const NUMBER_START = /^(\d{1,3})\s*[.)]\s*(.*)$/;
+const NUMBER_START = /^(\d{1,3})\s*[.)](?:\s+|$)(.*)$/;
 const NUMBER_SPACE_START = /^(\d{1,3})\s+(.+)$/;
 const NUMBER_PAREN_START = /^\((\d{1,3})\)\s*(.*)$/;
-const OPTION_DELIMITED = /^\(?([A-Z]|[ivx]{1,6})\)?[.)]\s+(.+)$/i;
-const BARE_OPTION_LINE = /^([A-Z])\s+([A-ZÀ-Ỹ0-9].+)$/;
+const OPTION_DELIMITED = /^\(?([A-Z]|[ivx]{1,6})\)?\s*[.)]\s+(.+)$/i;
+const BARE_OPTION_LINE = /^([A-Z])\s+(\S.*)$/;
 const ROMAN_OPTION = /^(x{0,2}(?:ix|iv|v?i{0,3}))[.)]\s+(.+)$/i;
+const INITIALS_OPTION = /^([A-Z]{2,3})\s+([A-ZÀ-Ỹ][a-zà-ỹ'’.-]*(?:\s+[A-ZÀ-Ỹ][a-zà-ỹ'’.-]*)+)$/;
+const IGNORED_INITIALS = new Set([
+  "NB",
+  "USA",
+  "UK",
+  "EU",
+  "UN",
+  "IT",
+  "TV",
+  "GPS",
+  "DNA",
+  "PHD",
+  "AM",
+  "PM",
+]);
 
 const PROSE_NUMBER_UNITS =
   /^(?:percent|%|million|billion|thousand|hundred|years?|months?|weeks?|days?|hours?|minutes?|seconds?|centuries|decades|km|kg|cm|mm|mg|degrees?|people|species|times|items|students|researchers|studies|pages)\b/i;
 
 const COMPLETION_BLANK = /(_{2,}|\.{3,}|…|\[\[BLANK\]\])/;
 const INSTRUCTION_LINE_HINT =
-  /^(?:Complete\b|Choose\b|Write\b|Use\b|Match\b|Answer\b|Do the following\b|Look at\b|Label\b|Select\b|Which\b|Using\b|In boxes\b|NB\b|TRUE\b|FALSE\b|NOT GIVEN\b|YES\b|NO\b|List of\b)|(?:on your answer sheet\.?|from the passage(?: for each answer)?\.?)$/i;
+  /^(?:Complete\b|Choose\b|Write\b|Use\b|Match\b|Answer\b|Do the following\b|Look at\b|Label\b|Select\b|Which\b|Using\b|In boxes\b|In answer boxes\b|NB\b|TRUE\b|FALSE\b|NOT GIVEN\b|YES\b|NO\b|List of\b)|(?:on your answer sheet\.?|from the passage(?: for each answer)?\.?)$/i;
 
 const FIXED_TFNG: QuestionOption[] = [
   { value: "TRUE", label: "TRUE", text: "TRUE" },
@@ -50,6 +66,8 @@ const FIXED_YNNG: QuestionOption[] = [
   { value: "NO", label: "NO", text: "NO" },
   { value: "NOT GIVEN", label: "NOT GIVEN", text: "NOT GIVEN" },
 ];
+
+const OPTION_LETTERS = "ABCDEFGHIJKLMNOP";
 
 function toLines(text: string) {
   return text
@@ -112,29 +130,110 @@ function parseOptionLine(line: string): QuestionOption | null {
   return null;
 }
 
+function parseInitialsOptionLine(line: string): QuestionOption | null {
+  const match = line.match(INITIALS_OPTION);
+  if (!match) return null;
+  const value = match[1]!;
+  if (IGNORED_INITIALS.has(value)) return null;
+  return { value, label: value, text: canonicalSpace(match[2]!) };
+}
+
+interface LetterToken {
+  letter: string;
+  letterIndex: number;
+  textStart: number;
+}
+
+function findLetterTokens(text: string) {
+  const tokens: LetterToken[] = [];
+  // A single capital letter used as a standalone list marker: "A text", "A. text", "(A) text".
+  const regex = /(?:^|[\s("“])\(?([A-J])\)?(?:[.)])?(?=\s)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const letter = match[1]!;
+    const letterIndex = match.index + match[0].indexOf(letter, match[0].startsWith("(") ? 1 : 0);
+    tokens.push({ letter, letterIndex, textStart: match.index + match[0].length });
+  }
+  return tokens;
+}
+
+function buildConsecutiveRuns(tokens: LetterToken[], requireStartAtA = true) {
+  const runs: LetterToken[][] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (requireStartAtA && tokens[i]!.letter !== "A") continue;
+    const startLetterIndex = OPTION_LETTERS.indexOf(tokens[i]!.letter);
+    if (startLetterIndex < 0) continue;
+    const run = [tokens[i]!];
+    let cursor = i + 1;
+    while (run.length < OPTION_LETTERS.length - startLetterIndex) {
+      const expected = OPTION_LETTERS[startLetterIndex + run.length]!;
+      let found = -1;
+      for (let j = cursor; j < tokens.length; j += 1) {
+        if (tokens[j]!.letter === expected) {
+          found = j;
+          break;
+        }
+      }
+      if (found < 0) break;
+      run.push(tokens[found]!);
+      cursor = found + 1;
+    }
+    if (run.length >= 2) runs.push(run);
+  }
+  return runs;
+}
+
+/** Splits a line that holds several lettered options on one physical line. */
+function splitInlineOptionRuns(line: string): string[] {
+  const tokens = findLetterTokens(line);
+  if (!tokens.length) return [line];
+  const runs = buildConsecutiveRuns(tokens, false);
+  if (!runs.length) return [line];
+  const longest = runs.reduce((best, run) => (run.length > best.length ? run : best), runs[0]!);
+  if (longest.length < 2) return [line];
+
+  const first = longest[0]!;
+  const segments: string[] = [];
+  const prefix = line.slice(0, first.letterIndex).trim();
+  if (prefix) segments.push(prefix);
+  longest.forEach((token, index) => {
+    const end = index + 1 < longest.length ? longest[index + 1]!.letterIndex : line.length;
+    const chunk = line.slice(token.letterIndex, end).trim();
+    if (chunk) segments.push(chunk);
+  });
+  return segments;
+}
+
 function parseBareSequentialOptionLines(lines: string[]) {
-  for (let start = 0; start < lines.length; start += 1) {
-    const firstMatch = lines[start]!.match(BARE_OPTION_LINE);
+  const expanded = lines.flatMap((line) => splitInlineOptionRuns(line));
+
+  for (let start = 0; start < expanded.length; start += 1) {
+    const firstMatch = expanded[start]!.match(BARE_OPTION_LINE);
     if (!firstMatch || firstMatch[1] !== "A") continue;
+    if (INSTRUCTION_LINE_HINT.test(expanded[start]!)) continue;
 
     const options: QuestionOption[] = [
       { value: "A", label: "A", text: canonicalSpace(firstMatch[2]) },
     ];
     let end = start + 1;
 
-    while (end < lines.length) {
-      const nextLetter = String.fromCharCode(65 + options.length);
-      const match = lines[end]!.match(BARE_OPTION_LINE);
-      if (match && match[1] === nextLetter) {
+    while (end < expanded.length) {
+      const nextLetter = OPTION_LETTERS[options.length]!;
+      const line = expanded[end]!;
+      const delimited = line.match(OPTION_DELIMITED);
+      const bare = line.match(BARE_OPTION_LINE);
+      const letter = delimited?.[1] ?? bare?.[1];
+      const text = delimited?.[2] ?? bare?.[2];
+      if (letter && text && letter.toUpperCase() === nextLetter && text.trim().length >= 1) {
         options.push({
           value: nextLetter,
           label: nextLetter,
-          text: canonicalSpace(match[2]),
+          text: canonicalSpace(text),
         });
         end += 1;
         continue;
       }
-      if (!/^(?:NB\b|Choose\b|Select\b|Write\b|Match\b|Complete\b|List of\b)/i.test(lines[end]!)) {
+      if (/^(?:NB\b|Choose\b|Select\b|Write\b|Match\b|Complete\b|List of\b|Questions?\s+\d)/i.test(line)) {
         break;
       }
       break;
@@ -143,11 +242,26 @@ function parseBareSequentialOptionLines(lines: string[]) {
     if (options.length >= 2) {
       return {
         options,
-        remaining: [...lines.slice(0, start), ...lines.slice(end)],
+        remaining: [...expanded.slice(0, start), ...expanded.slice(end)],
       };
     }
   }
 
+  return null;
+}
+
+function parseInitialsOptions(lines: string[]) {
+  const options: QuestionOption[] = [];
+  const remaining: string[] = [];
+  lines.forEach((line) => {
+    const option = parseInitialsOptionLine(line);
+    if (option && !options.some((item) => item.value === option.value)) {
+      options.push(option);
+      return;
+    }
+    remaining.push(line);
+  });
+  if (options.length >= 2) return { options, remaining };
   return null;
 }
 
@@ -166,6 +280,7 @@ function parseOptionList(lines: string[]) {
     if (
       inOptions &&
       options.length > 0 &&
+      !INSTRUCTION_LINE_HINT.test(line) &&
       !/^(?:NB\b|Choose\b|Select\b|Write\b|Match\b|Complete\b|List of\b)/i.test(line)
     ) {
       const prev = options[options.length - 1]!;
@@ -183,62 +298,64 @@ function parseOptionList(lines: string[]) {
   const bare = parseBareSequentialOptionLines(lines);
   if (bare) return bare;
 
+  const initials = parseInitialsOptions(lines);
+  if (initials) return initials;
+
   return { options: [], remaining: lines };
 }
 
 function extractBareSequentialInlineOptions(text: string) {
-  const startRegex = /(?:^|\s)(A)\s+(?=[A-ZÀ-Ỹ0-9])/g;
-  let startMatch: RegExpExecArray | null;
+  const tokens = findLetterTokens(text);
+  if (!tokens.length) return null;
+  const runs = buildConsecutiveRuns(tokens)
+    .filter((run) => run.length >= 2)
+    .sort((a, b) => b.length - a.length);
 
-  while ((startMatch = startRegex.exec(text)) !== null) {
-    const letterOffset = startMatch.index + startMatch[0].indexOf("A");
-    const before = text.slice(0, letterOffset).trim();
-    const markers: Array<{ letter: string; letterIndex: number; textStart: number }> = [
-      {
-        letter: "A",
-        letterIndex: letterOffset,
-        textStart: startMatch.index + startMatch[0].length,
-      },
-    ];
-
-    let searchFrom = startMatch.index + startMatch[0].length;
-    while (markers.length < 12) {
-      const nextLetter = String.fromCharCode(65 + markers.length);
-      const nextRegex = new RegExp(`\\s+(${nextLetter})\\s+(?=[A-ZÀ-Ỹ0-9])`, "g");
-      nextRegex.lastIndex = searchFrom;
-      const nextMatch = nextRegex.exec(text);
-      if (!nextMatch) break;
-
-      markers.push({
-        letter: nextLetter,
-        letterIndex: nextMatch.index + nextMatch[0].indexOf(nextLetter),
-        textStart: nextMatch.index + nextMatch[0].length,
-      });
-      searchFrom = nextMatch.index + nextMatch[0].length;
-    }
-
-    if (markers.length < 2) continue;
-
-    const options: QuestionOption[] = markers.map((marker, idx) => {
-      const end = idx + 1 < markers.length ? markers[idx + 1]!.letterIndex : text.length;
+  for (const run of runs) {
+    const before = text.slice(0, run[0]!.letterIndex).trim();
+    const options: QuestionOption[] = run.map((token, index) => {
+      const end = index + 1 < run.length ? run[index + 1]!.letterIndex : text.length;
       return {
-        value: marker.letter,
-        label: marker.letter,
-        text: canonicalSpace(text.slice(marker.textStart, end)),
+        value: token.letter,
+        label: token.letter,
+        text: canonicalSpace(text.slice(token.textStart, end)),
       };
     });
 
-    const validLengths = options.every((opt) => opt.text.length >= 2 && opt.text.length <= 120);
-    if (!validLengths) continue;
+    const valid = options.every((opt) => opt.text.length >= 2 && opt.text.length <= 260);
+    if (!valid) continue;
 
-    const hasInstructionBoundary =
-      before.length === 0 ||
-      /(?:[:.]|\bonce|\bbelow|\bfollowing|\blist|\bbox|\bsheet)\s*$/i.test(before);
-    if (options.length >= 3 || hasInstructionBoundary) {
-      return {
-        prompt: before,
-        options,
-      };
+    const looksLikeStem = /(?:[:.?]|\b(?:that|is|are|because|below|following|answer|letter|option)s?)\s*$/i.test(
+      before,
+    );
+    if (options.length >= 3 || (looksLikeStem && options.length >= 2)) {
+      return { prompt: before, options };
+    }
+  }
+
+  return null;
+}
+
+function extractDelimitedInlineOptions(text: string) {
+  const first = text.search(/(?:^|\s)\(?[A-Z][.)]\s+/);
+  if (first < 0) return null;
+  const before = text.slice(0, first).trim();
+  const optionText = text.slice(first);
+  const matches = Array.from(
+    optionText.matchAll(/(?:^|\s)\(?([A-Z])[.)]\s+(.+?)(?=\s+\(?[A-Z][.)]\s+|$)/g),
+  );
+
+  if (matches.length >= 2) {
+    const options = matches.map((match) => ({
+      value: match[1]!.toUpperCase(),
+      label: match[1]!.toUpperCase(),
+      text: canonicalSpace(match[2]!),
+    }));
+    const sequential = options.every(
+      (option, index) => option.value === OPTION_LETTERS[index],
+    );
+    if (sequential && options.length >= 2) {
+      return { prompt: before, options };
     }
   }
 
@@ -246,38 +363,25 @@ function extractBareSequentialInlineOptions(text: string) {
 }
 
 function extractInlineOptions(text: string) {
-  const first = text.search(/\b[A-Z][.)]\s+/);
-  if (first >= 0) {
-    const before = text.slice(0, first).trim();
-    const optionText = text.slice(first);
-    const matches = Array.from(
-      optionText.matchAll(/(?:^|\s)([A-Z])[.)]\s+(.+?)(?=\s+[A-Z][.)]\s+|$)/g),
-    );
-
-    if (matches.length >= 2) {
-      return {
-        prompt: before,
-        options: matches.map((match) => ({
-          value: match[1].toUpperCase(),
-          label: match[1].toUpperCase(),
-          text: canonicalSpace(match[2]),
-        })),
-      };
-    }
-  }
-
-  return extractBareSequentialInlineOptions(text);
+  return extractDelimitedInlineOptions(text) ?? extractBareSequentialInlineOptions(text);
 }
 
 function detectQuestionType(instruction: string, prompt: string, options: QuestionOption[]): QuestionType {
   const text = `${instruction}\n${prompt}`;
+  const upper = instruction.toUpperCase();
 
-  if (/true\s*[/,]\s*false\s*[/,]?\s*(?:or\s*)?not\s*given/i.test(text)) {
-    return "true_false_not_given";
-  }
-  if (/yes\s*[/,]\s*no\s*[/,]?\s*(?:or\s*)?not\s*given/i.test(text)) {
-    return "yes_no_not_given";
-  }
+  const mentionsTfng =
+    (/\bTRUE\b/.test(upper) && /\bFALSE\b/.test(upper) && /NOT\s*GIVEN/.test(upper)) ||
+    /(?:^|\W)TRUE\s*[/,]\s*FALSE\b/i.test(instruction) ||
+    /\bT\s*\/\s*F\s*\/\s*NG\b/i.test(instruction);
+  if (mentionsTfng) return "true_false_not_given";
+
+  const mentionsYnng =
+    (/\bYES\b/.test(upper) && /\bNO\b/.test(upper) && /NOT\s*GIVEN/.test(upper)) ||
+    /(?:^|\W)YES\s*[/,]\s*NO\b/i.test(instruction) ||
+    /\bY\s*\/\s*N\s*\/\s*NG\b/i.test(instruction);
+  if (mentionsYnng) return "yes_no_not_given";
+
   if (
     /(?:choose|which|select)\s+(?:two|three|four)\s+(?:letters?|answers?|options?|statements?|reasons?|causes?|factors?|features?|of\s+the\s+following)/i.test(
       text,
@@ -286,11 +390,11 @@ function detectQuestionType(instruction: string, prompt: string, options: Questi
   ) {
     return "multiple_choice_multi";
   }
-  if (/list of headings|match(?:ing)?\s+headings|choose\s+the\s+correct\s+heading|correct\s+heading/i.test(text)) {
-    return "matching_headings";
-  }
   if (/correct\s+ending|sentence\s+endings|match\s+each\s+sentence\s+ending/i.test(text)) {
     return "matching_sentence_endings";
+  }
+  if (/list of headings|match(?:ing)?\s+headings|choose\s+the\s+correct\s+heading|correct\s+heading/i.test(text)) {
+    return "matching_headings";
   }
   if (/which\s+paragraph|which\s+section|matching\s+information|contains\s+the\s+following\s+information/i.test(text)) {
     return "matching_information";
@@ -301,7 +405,7 @@ function detectQuestionType(instruction: string, prompt: string, options: Questi
   if (/complete\s+the\s+summary|summary\s+completion/i.test(text)) {
     return "summary_completion";
   }
-  if (/complete\s+the\s+notes|notes\s+completion/i.test(text)) {
+  if (/complete\s+the\s+notes|notes\s+completion|complete\s+the\s+notes/i.test(text)) {
     return "notes_completion";
   }
   if (/complete\s+the\s+table|table\s+completion/i.test(text)) {
@@ -310,7 +414,7 @@ function detectQuestionType(instruction: string, prompt: string, options: Questi
   if (/label\s+the\s+diagram|diagram\s+labelling|diagram\s+labeling/i.test(text)) {
     return "diagram_labelling";
   }
-  if (/complete\s+the\s+sentences?|complete\s+the\s+gaps?|sentence\s+completion/i.test(text)) {
+  if (/complete\s+(?:the\s+)?sentences?|complete\s+the\s+gaps?|complete\s+each\s+sentence|sentence\s+completion/i.test(text)) {
     return "sentence_completion";
   }
   if (/answer\s+the\s+questions|short\s+answer/i.test(text)) {
@@ -323,6 +427,8 @@ function detectQuestionType(instruction: string, prompt: string, options: Questi
   if (options.length >= 2) {
     const roman = options.every((option) => /^[ivx]+$/.test(option.value));
     if (roman) return "matching_headings";
+    const initials = options.every((option) => /^[A-Z]{2,3}$/.test(option.value));
+    if (initials) return "matching_features";
     return "multiple_choice";
   }
   if (/^(?:TRUE|FALSE|NOT GIVEN|YES|NO)$/i.test(prompt)) {
@@ -344,14 +450,14 @@ function parseQuestionStart(
   options?: { allowSpaced?: boolean; expectedRange?: [number, number] },
 ) {
   const standard = line.match(NUMBER_START);
-  if (standard) return { number: Number.parseInt(standard[1], 10), rest: standard[2] };
+  if (standard) return { number: Number.parseInt(standard[1]!, 10), rest: standard[2]! };
   const paren = line.match(NUMBER_PAREN_START);
-  if (paren) return { number: Number.parseInt(paren[1], 10), rest: paren[2] };
+  if (paren) return { number: Number.parseInt(paren[1]!, 10), rest: paren[2]! };
 
   const spaced = line.match(NUMBER_SPACE_START);
   if (spaced) {
-    const number = Number.parseInt(spaced[1], 10);
-    const rest = spaced[2].trim();
+    const number = Number.parseInt(spaced[1]!, 10);
+    const rest = spaced[2]!.trim();
     if (number >= 1 && number <= 200) {
       if (options?.expectedRange) {
         const [min, max] = options.expectedRange;
@@ -369,12 +475,106 @@ function parseQuestionStart(
   return null;
 }
 
-function buildBlocks(lines: string[], expectedRange?: [number, number]) {
-  const hasPunctuated = lines.some((line) => NUMBER_START.test(line) || NUMBER_PAREN_START.test(line));
+const OPTIONISH_PREFIX =
+  /^(?:[A-Z]{2,3}\s+[A-Z]|(?:list\s+of|name|names|people|features|options|paragraph|section|researchers|scientists|experts|headings?|statements?)\b)/i;
+
+/** Moves a trailing "PJ Paul Jepson" style label onto its own line. */
+function splitTrailingOptionLabel(segment: string): string[] {
+  const match = segment.match(
+    /^(.*\S)\s+([A-Z]{2,3})\s+([A-ZÀ-Ỹ][a-zà-ỹ'’.-]+(?:\s+[A-ZÀ-Ỹ][a-zà-ỹ'’.-]+)+)$/,
+  );
+  if (!match) return [segment];
+  return [match[1]!.trim(), `${match[2]} ${match[3]}`];
+}
+
+/**
+ * Splits lines that cram several question stems (or an option label plus a question) together.
+ * Only splits when numbers form a plausible sequence inside the declared range, which keeps prose
+ * numbers such as "40 per cent" or "in 1997" intact.
+ */
+function expandInlineQuestionLines(lines: string[], expectedRange?: [number, number]) {
+  const regex = /(?:^|(?<=\s))(\d{1,3})\s*[.)]?\s+(?=[A-ZÀ-Ỹ(“"'[_])/g;
+  const output: string[] = [];
+
+  for (const line of lines) {
+    const matches: Array<{ number: number; index: number }> = [];
+    let match: RegExpExecArray | null;
+    regex.lastIndex = 0;
+    while ((match = regex.exec(line)) !== null) {
+      const number = Number.parseInt(match[1]!, 10);
+      if (number < 1 || number > 200) continue;
+      if (expectedRange && (number < expectedRange[0] || number > expectedRange[1])) continue;
+      matches.push({ number, index: match.index });
+    }
+
+    if (matches.length >= 2) {
+      const first = matches[0]!;
+      const prefix = line.slice(0, first.index).trim();
+      const segments: string[] = prefix ? [prefix] : [];
+      matches.forEach((item, index) => {
+        const end = index + 1 < matches.length ? matches[index + 1]!.index : line.length;
+        const segment = line.slice(item.index, end).trim();
+        segments.push(...splitTrailingOptionLabel(segment));
+      });
+      output.push(...segments.filter(Boolean));
+      continue;
+    }
+
+    if (matches.length === 1) {
+      const only = matches[0]!;
+      const prefix = line.slice(0, only.index).trim();
+      const suffix = line.slice(only.index).trim();
+      const shouldSplit =
+        prefix.length > 0 &&
+        prefix.length <= 70 &&
+        !/[.!?]$/.test(prefix) &&
+        (OPTIONISH_PREFIX.test(prefix) || /^[A-Z]{2,3}\b/.test(prefix));
+      if (shouldSplit) {
+        output.push(prefix, suffix);
+        continue;
+      }
+    }
+
+    output.push(line);
+  }
+
+  return output;
+}
+
+function reconcileBlockNumbers(blocks: ParsedBlock[], range?: [number, number]) {
+  if (!range || !blocks.length) return blocks;
+  const [start, end] = range;
+  if (start > end) return blocks;
+  const expectedCount = end - start + 1;
+  const inRange = blocks.filter((block) => block.number >= start && block.number <= end);
+
+  if (inRange.length === blocks.length) {
+    return blocks;
+  }
+
+  // Some PDFs label questions 1, 2, 3… under "Questions 15–21". Renumber from the declared range.
+  if (blocks.length === expectedCount) {
+    return blocks.map((block, index) => ({ ...block, number: start + index }));
+  }
+
+  if (inRange.length) return inRange;
+
+  if (blocks.length <= expectedCount) {
+    return blocks.map((block, index) => ({ ...block, number: start + index }));
+  }
+
+  return inRange;
+}
+
+function buildBlocks(
+  expanded: string[],
+  hasPunctuated: boolean,
+  expectedRange?: [number, number],
+) {
   const blocks: ParsedBlock[] = [];
   let current: ParsedBlock | null = null;
 
-  lines.forEach((line) => {
+  expanded.forEach((line) => {
     const start = parseQuestionStart(line, {
       allowSpaced: !hasPunctuated,
       expectedRange,
@@ -388,7 +588,7 @@ function buildBlocks(lines: string[], expectedRange?: [number, number]) {
   });
 
   if (current) blocks.push(current);
-  return blocks;
+  return reconcileBlockNumbers(blocks, expectedRange);
 }
 
 interface InlineBlankMarker {
@@ -417,20 +617,20 @@ function findInlineBlankMarkers(
   const numThenBlank = /(?:^|(?<=[\s([{"'“‘]))\(?(\d{1,3})\)?\s*[.)]?\s*(?:_{2,}|\.{2,}|…+|\[\s*\]|\[\[BLANK\]\])/g;
   let match: RegExpExecArray | null;
   while ((match = numThenBlank.exec(text)) !== null) {
-    register(Number.parseInt(match[1], 10), match.index, match.index + match[0].length);
+    register(Number.parseInt(match[1]!, 10), match.index, match.index + match[0].length);
   }
 
   // Format 2: ______ (7), ...... (7)
   const blankThenNum = /(?:_{2,}|\.{2,}|…+)\s*\((\d{1,3})\)/g;
   while ((match = blankThenNum.exec(text)) !== null) {
-    register(Number.parseInt(match[1], 10), match.index, match.index + match[0].length);
+    register(Number.parseInt(match[1]!, 10), match.index, match.index + match[0].length);
   }
 
   // Format 3: (7) or [7] when expectedRange confirms it's a question gap
   if (expectedRange) {
     const bracketNum = /(?:^|(?<=[\s"“‘]))[\[(]\s*(\d{1,3})\s*[\])](?=\s|$|[.,;:!?])/g;
     while ((match = bracketNum.exec(text)) !== null) {
-      register(Number.parseInt(match[1], 10), match.index, match.index + match[0].length);
+      register(Number.parseInt(match[1]!, 10), match.index, match.index + match[0].length);
     }
 
     // Format 4: PDF vector-drawn blank lines leave bare numbers in sequence inside [min, max]
@@ -548,7 +748,16 @@ function lineHasInlineBlank(line: string, expectedRange?: [number, number]) {
 }
 
 function inferPlaceholder(type: QuestionType, instruction: string) {
-  if (!["sentence_completion", "summary_completion", "notes_completion", "table_completion", "diagram_labelling", "short_answer"].includes(type)) {
+  if (
+    ![
+      "sentence_completion",
+      "summary_completion",
+      "notes_completion",
+      "table_completion",
+      "diagram_labelling",
+      "short_answer",
+    ].includes(type)
+  ) {
     return undefined;
   }
   const match = instruction.match(/NO MORE THAN\s+([A-Z]+(?:\s+AND\/OR\s+[A-Z]+)?)\s+(WORDS?|NUMBERS?)/i);
@@ -565,7 +774,33 @@ function normalizePrompt(lines: string[], number: number) {
   prompt = stripQuestionNumber(prompt);
   prompt = prompt.replace(/\s+Answer\s*[:：].*$/i, "").trim();
   prompt = prompt.replace(/^[-–—:;\s]+/, "").replace(/[-–—:;\s]+$/, "");
+  prompt = prompt.replace(/^(?:\[\[BLANK\]\]\s*)+/, "").trim();
   return prompt || `Question ${number}`;
+}
+
+function formatRangeList(numbers: number[]) {
+  return numbers.length <= 6
+    ? numbers.join(", ")
+    : `${numbers.slice(0, 6).join(", ")}…`;
+}
+
+function collectSharedOptions(lines: string[]) {
+  const shared: QuestionOption[] = [];
+  const remaining: string[] = [];
+  const sharedLines = new Set<string>();
+
+  lines.forEach((line) => {
+    const option = parseInitialsOptionLine(line);
+    if (option && !shared.some((item) => item.value === option.value)) {
+      shared.push(option);
+      sharedLines.add(line);
+      return;
+    }
+    remaining.push(line);
+  });
+
+  if (shared.length < 2) return { options: [] as QuestionOption[], remaining: lines, sharedLines: new Set<string>() };
+  return { options: shared, remaining, sharedLines };
 }
 
 function parseChunk(
@@ -573,25 +808,33 @@ function parseChunk(
   passageNumber: number,
   groupIndex: number,
 ): { group: QuestionGroup; warnings: string[] } | null {
-  const lines = chunk.lines;
-  if (!lines.length) return null;
-
   const expectedRange: [number, number] | undefined =
     chunk.rangeStart !== undefined && chunk.rangeEnd !== undefined
       ? [chunk.rangeStart, chunk.rangeEnd]
       : undefined;
 
-  let firstQuestionIndex = lines.findIndex(
-    (line) =>
-      Boolean(parseQuestionStart(line, { expectedRange })) ||
-      lineHasInlineBlank(line, expectedRange),
+  // Split "28. Moon phases ... 29. ..." packing before looking for option lists, so a
+  // line like "TB Tony Brown 29. Expectations ..." becomes two clean lines.
+  const preExpanded = expandInlineQuestionLines(chunk.lines, expectedRange);
+  const shared = collectSharedOptions(preExpanded);
+  const expandedLines = shared.remaining.length ? shared.remaining : preExpanded;
+  if (!expandedLines.length) return null;
+
+  const hasPunctuated = expandedLines.some(
+    (line) => NUMBER_START.test(line) || NUMBER_PAREN_START.test(line),
   );
 
-  // Fallback for vector-line blanks where only bare expected numbers appear after instructions.
+  let firstQuestionIndex = expandedLines.findIndex((line) =>
+    Boolean(parseQuestionStart(line, { allowSpaced: !hasPunctuated, expectedRange })),
+  );
+
+  // Fallback for vector-line blanks where the blanks were drawn as lines and only bare
+  // expected numbers remain in the text.
   if (firstQuestionIndex < 0 && expectedRange) {
-    firstQuestionIndex = lines.findIndex((line, idx) => {
-      if (INSTRUCTION_LINE_HINT.test(line)) return false;
-      const tail = lines.slice(idx).join(" ");
+    firstQuestionIndex = expandedLines.findIndex((line, idx) => {
+      const numberedItem = /\b\d{1,3}\s*[.)]\s+[A-ZÀ-Ỹ]/.test(line);
+      if (!numberedItem && INSTRUCTION_LINE_HINT.test(line)) return false;
+      const tail = expandedLines.slice(idx).join(" ");
       return findInlineBlankMarkers(tail, expectedRange, true).length > 0;
     });
   }
@@ -600,22 +843,25 @@ function parseChunk(
 
   // If the first inline blank appeared mid-paragraph on a subsequent line (or skipped earlier expected numbers),
   // pull leading non-instruction prose lines after the last instruction line into questionLines.
-  const firstStart = parseQuestionStart(lines[firstQuestionIndex]!, { expectedRange });
+  const firstStart = parseQuestionStart(expandedLines[firstQuestionIndex]!, {
+    allowSpaced: !hasPunctuated,
+    expectedRange,
+  });
   const skippedEarlierExpected =
     Boolean(expectedRange && firstStart && firstStart.number > expectedRange[0]);
   if (
     !firstStart ||
     skippedEarlierExpected ||
-    lineHasInlineBlank(lines[firstQuestionIndex]!, expectedRange)
+    lineHasInlineBlank(expandedLines[firstQuestionIndex]!, expectedRange)
   ) {
     let lastInstructionIdx = -1;
     for (let i = 0; i < firstQuestionIndex; i += 1) {
-      if (INSTRUCTION_LINE_HINT.test(lines[i]!)) {
+      if (INSTRUCTION_LINE_HINT.test(expandedLines[i]!)) {
         lastInstructionIdx = i;
       }
     }
     if (lastInstructionIdx >= 0 && lastInstructionIdx + 1 < firstQuestionIndex) {
-      const candidateLead = lines.slice(lastInstructionIdx + 1, firstQuestionIndex);
+      const candidateLead = expandedLines.slice(lastInstructionIdx + 1, firstQuestionIndex);
       const hasOptions = parseOptionList(candidateLead).options.length >= 2;
       if (!hasOptions) {
         firstQuestionIndex = lastInstructionIdx + 1;
@@ -623,7 +869,7 @@ function parseChunk(
     }
   }
 
-  const preamble = lines.slice(0, firstQuestionIndex);
+  const preamble = expandedLines.slice(0, firstQuestionIndex);
   const optionList = parseOptionList(preamble);
   let instruction = optionList.remaining.join(" ").trim();
   let groupOptions = optionList.options;
@@ -636,18 +882,21 @@ function parseChunk(
     }
   }
 
-  const questionLines = lines.slice(firstQuestionIndex);
-  let blocks = buildBlocks(questionLines, expectedRange).filter((block) => {
-    if (chunk.rangeStart !== undefined && block.number < chunk.rangeStart) return false;
-    if (chunk.rangeEnd !== undefined && block.number > chunk.rangeEnd) return false;
-    return true;
-  });
+  if (shared.options.length) {
+    groupOptions = groupOptions.length ? groupOptions : shared.options;
+  }
+
+  let blocks = buildBlocks(expandedLines.slice(firstQuestionIndex), hasPunctuated, expectedRange);
+  const questionLines = expandedLines.slice(firstQuestionIndex);
 
   const expectedCount = expectedRange ? expectedRange[1] - expectedRange[0] + 1 : 0;
   const allowBareFallback = expectedCount > 1 && blocks.length < expectedCount;
+  const completionInstruction =
+    /complete|summary|no more than|one word|two words|fill in|notes|table/i.test(instruction);
   const shouldTryInlineCompletion =
     blocks.length === 0 ||
     allowBareFallback ||
+    (completionInstruction && questionLines.some((line) => lineHasInlineBlank(line, expectedRange))) ||
     questionLines.some((line) => findInlineBlankMarkers(line, expectedRange, false).length >= 2);
 
   if (shouldTryInlineCompletion) {
@@ -660,16 +909,43 @@ function parseChunk(
       if (chunk.rangeEnd !== undefined && block.number > chunk.rangeEnd) return false;
       return true;
     });
-    if (inlineBlocks.length > blocks.length) {
+    // Inline completion keeps the blank context ([[BLANK]]) that line-based blocks lose,
+    // so prefer it whenever it covers at least as many questions.
+    const inlineCarriesContext = inlineBlocks.some((block) =>
+      block.lines.some((line) => line.includes("[[BLANK]]")),
+    );
+    if (
+      inlineBlocks.length > blocks.length ||
+      (inlineCarriesContext &&
+        completionInstruction &&
+        inlineBlocks.length >= blocks.length)
+    ) {
       blocks = inlineBlocks;
     }
   }
 
   if (!blocks.length) return null;
 
-  const firstBlock = blocks[0];
+  const firstBlock = blocks[0]!;
   const firstPrompt = normalizePrompt(firstBlock.lines, firstBlock.number);
   const groupType = detectQuestionType(instruction, firstPrompt, groupOptions);
+
+  // Matching/sentence-ending tasks often print their shared option list (A-H) after the
+  // last question instead of before the first one. Hoist it to the group in that case.
+  if (
+    groupOptions.length === 0 &&
+    (groupType === "matching_sentence_endings" ||
+      groupType === "matching_headings" ||
+      groupType === "matching_features")
+  ) {
+    const lastBlock = blocks[blocks.length - 1]!;
+    const trailingOptions = parseOptionList(lastBlock.lines);
+    if (trailingOptions.options.length >= 2) {
+      groupOptions = trailingOptions.options;
+      lastBlock.lines = trailingOptions.remaining;
+    }
+  }
+
   const groupId = `p${passageNumber}-g${groupIndex}`;
   const selectCount = detectSelectCount(instruction);
   const placeholder = inferPlaceholder(groupType, instruction);
@@ -693,7 +969,11 @@ function parseChunk(
       const roman = options.every((option) => /^[ivx]+$/.test(option.value));
       if (roman) {
         type = groupType === "matching_information" ? "matching_information" : "matching_headings";
-      } else if (groupType === "short_answer" || groupType === "sentence_completion") {
+      } else if (
+        groupType === "short_answer" ||
+        groupType === "sentence_completion" ||
+        groupType === "summary_completion"
+      ) {
         type = "multiple_choice";
       }
     }
@@ -740,14 +1020,20 @@ function parseChunk(
 
   if (!questions.length) return null;
 
-  const rangeStart = chunk.rangeStart ?? questions[0].number;
-  const rangeEnd = chunk.rangeEnd ?? questions[questions.length - 1].number;
+  const rangeStart = chunk.rangeStart ?? questions[0]!.number;
+  const rangeEnd = chunk.rangeEnd ?? questions[questions.length - 1]!.number;
 
-  if (chunk.rangeEnd !== undefined) {
-    const expected = chunk.rangeEnd - (chunk.rangeStart ?? questions[0].number) + 1;
-    if (expected > questions.length) {
+  if (chunk.rangeEnd !== undefined && chunk.rangeStart !== undefined) {
+    const detected = new Set(questions.map((question) => question.number));
+    const missing: number[] = [];
+    for (let number = chunk.rangeStart; number <= chunk.rangeEnd; number += 1) {
+      if (!detected.has(number)) missing.push(number);
+    }
+    if (missing.length) {
       warnings.push(
-        `Questions ${rangeStart}–${rangeEnd}: detected ${questions.length}/${expected} items.`,
+        `Questions ${rangeStart}–${rangeEnd}: ${missing.length} question${
+          missing.length === 1 ? "" : "s"
+        } could not be detected (${formatRangeList(missing)}).`,
       );
     }
   }

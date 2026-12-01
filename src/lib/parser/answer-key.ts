@@ -1,4 +1,4 @@
-import type { AnswerMode, Question, QuestionType } from "@/lib/types";
+import type { AnswerMode, Question, QuestionOption, QuestionType } from "@/lib/types";
 import { canonicalSpace, compactLines } from "./normalize";
 
 export interface AnswerKeyEntry {
@@ -11,11 +11,10 @@ export interface AnswerKeyResult {
   found: boolean;
 }
 
-const ANSWER_HEADING =
-  /^(?:(?:answer\s*key|đáp\s*án|hướng\s*dẫn\s*chấm)\b\s*[:：\-–—]?\s*(.*)|(?:answers?|key)\s*(?:$|[:：\-–—]\s*(.*)|(?=\d{1,3}\s*[.)])(.*)))$/i;
+const STRONG_KEY_HEADING =
+  /^(?:answer\s*keys?|answers?|keys?|đáp\s*án|hướng\s*dẫn\s*chấm|lời\s*giải|explanation)s?\s*(?:\(?\s*\d{1,3}\s*[-–—]\s*\d{1,3}\s*\)?)?\s*[:：\-–—]?\s*$/i;
 
-const STANDALONE_KEY_HEADING =
-  /^(?:answer\s*key|đáp\s*án|hướng\s*dẫn\s*chấm)\s*[:：\-–—]?\s*$/i;
+const ANSWER_HEADING_WITH_VALUES = /^(?:answer\s*key|answers?|key|đáp\s*án)\s*[:：\-–—]\s*\S/i;
 
 const ENTRY_START = /^(\d{1,3})\s*(?:[.)\-:]\s*(?![\d,])|[.)\-:]?\s+)(.+)$/;
 const NUMBER_ONLY = /^(\d{1,3})\s*[.)\-:]?\s*$/;
@@ -28,31 +27,102 @@ const VIETNAMESE_CHARS =
 
 const COMPLETION_BLANK_RE = /(_{2,}|\.{3,}|…)/;
 
-export function splitAnswerKey(text: string) {
-  const lines = compactLines(text);
-  const candidates: Array<{ index: number; rest: string; standalone: boolean }> = [];
+const ANSWER_MARKER = /^(?:đáp\s*án|answer|answers|correct\s+answer|kết\s+luận)\s*[:：]\s*(.+)$/i;
+
+function numberedStartsInLine(line: string) {
+  const numbers: number[] = [];
+  const regex = /(?:^|(?<=\s))(\d{1,3})\s*[.)](?=\s|$)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(line)) !== null) {
+    const value = Number.parseInt(match[1]!, 10);
+    if (value >= 1 && value <= 200) numbers.push(value);
+  }
+  return numbers;
+}
+
+function rangeSignature(line: string) {
+  const match = line.match(/^Questions?\s+(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?/i);
+  if (!match) return null;
+  return `${match[1]}-${match[2] ?? match[1]}`;
+}
+
+function looksLikeKeyRegionLines(keyLines: string[]) {
+  const meaningful = keyLines.slice(0, 12);
+  let score = 0;
+  meaningful.forEach((line) => {
+    if (ANSWER_MARKER.test(line)) score += 2;
+    else if (/^(?:đáp\s*án|answer|explanation|giải\s*thích|vị\s*trí|kỹ\s*năng)/i.test(line)) score += 1;
+    else if (/^(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO|[A-Z]|[ivx]{1,6})\b/.test(line)) score += 1;
+    else if (/^\d{1,3}\s*[.)]\s*(?:NOT\s+GIVEN|TRUE|FALSE|YES|NO|NG|[A-Z]\b|[ivx]{1,6}\b)/i.test(line)) {
+      score += 1;
+    }
+  });
+  return score;
+}
+
+interface KeyCandidate {
+  index: number;
+  priority: number; // lower = stronger signal
+  rest: string;
+  includeCandidateLine?: boolean;
+}
+
+function collectKeyCandidates(lines: string[]) {
+  const candidates: KeyCandidate[] = [];
+  const seenNumbers = new Set<number>();
+  const seenRanges = new Set<string>();
 
   lines.forEach((line, index) => {
-    const match = line.match(ANSWER_HEADING);
-    if (match && line.length <= 90) {
-      candidates.push({
-        index,
-        rest: ((match[1] ?? match[2] ?? match[3]) ?? "").trim(),
-        standalone: STANDALONE_KEY_HEADING.test(line),
-      });
+    if (STRONG_KEY_HEADING.test(line) && index > 0) {
+      candidates.push({ index, priority: 0, rest: "" });
+    } else if (ANSWER_HEADING_WITH_VALUES.test(line) && index > 0 && numberedStartsInLine(line).length >= 2) {
+      candidates.push({ index, priority: 0, rest: "" });
+    }
+
+    const range = rangeSignature(line);
+    if (range) {
+      if (seenRanges.has(range) && index > 0) {
+        candidates.push({ index, priority: 1, rest: "" });
+      } else {
+        seenRanges.add(range);
+      }
+    }
+
+    const numbers = numberedStartsInLine(line);
+    if (numbers.length) {
+      const repeated = numbers.find((number) => seenNumbers.has(number));
+      if (repeated !== undefined) {
+        const following = lines.slice(index + 1, index + 5);
+        if (following.some((next) => ANSWER_MARKER.test(next))) {
+          candidates.push({ index, priority: 2, rest: "", includeCandidateLine: true });
+        }
+      }
+      numbers.forEach((number) => seenNumbers.add(number));
     }
   });
 
-  // Tier 1: earliest standalone section heading ("Đáp án", "Answer key") with parsed answers
-  for (let i = 0; i < candidates.length; i += 1) {
-    const candidate = candidates[i]!;
-    if (!candidate.standalone) continue;
+  return candidates.sort((a, b) => a.priority - b.priority || a.index - b.index);
+}
+
+export function splitAnswerKey(text: string) {
+  const lines = compactLines(text);
+  const candidates = collectKeyCandidates(lines);
+
+  // Earliest plausible key start wins: a key can be introduced by a repeated group
+  // heading, a repeated question number, or an explicit "Answer key" heading.
+  const ordered = [...candidates].sort((a, b) => a.index - b.index);
+
+  for (const candidate of ordered) {
+    const sliceStart = candidate.includeCandidateLine ? candidate.index : candidate.index + 1;
     const keyLines = [
       ...(candidate.rest ? [candidate.rest] : []),
-      ...lines.slice(candidate.index + 1),
+      ...lines.slice(sliceStart),
     ];
     const parsed = parseAnswerKey(keyLines.join("\n"));
-    if (parsed.entries.size >= 2 || (parsed.found && candidates.length === 1)) {
+    const strongHeading = candidate.priority === 0;
+    if (parsed.entries.size >= 2 || (strongHeading && parsed.found)) {
+      // Keep a minimum quality bar for structural (non-heading) cuts.
+      if (!strongHeading && looksLikeKeyRegionLines(keyLines) < 2) continue;
       return {
         bodyText: lines.slice(0, candidate.index).join("\n"),
         keyText: keyLines.join("\n"),
@@ -61,50 +131,14 @@ export function splitAnswerKey(text: string) {
     }
   }
 
-  // Tier 2: earliest candidate yielding >= 2 entries
-  for (let i = 0; i < candidates.length; i += 1) {
-    const candidate = candidates[i]!;
-    const keyLines = [
-      ...(candidate.rest ? [candidate.rest] : []),
-      ...lines.slice(candidate.index + 1),
-    ];
-    const parsed = parseAnswerKey(keyLines.join("\n"));
-    if (parsed.entries.size >= 2) {
+  // Last resort: a trailing single-answer key such as "Answers: B".
+  const trailing = [...lines].reverse().findIndex((line) => STRONG_KEY_HEADING.test(line));
+  if (trailing >= 0) {
+    const index = lines.length - 1 - trailing;
+    const keyLines = lines.slice(index + 1);
+    if (parseAnswerKey(keyLines.join("\n")).found) {
       return {
-        bodyText: lines.slice(0, candidate.index).join("\n"),
-        keyText: keyLines.join("\n"),
-        found: true,
-      };
-    }
-  }
-
-  // Fallback: single-entry key near the end
-  for (let i = candidates.length - 1; i >= 0; i -= 1) {
-    const candidate = candidates[i]!;
-    const keyLines = [
-      ...(candidate.rest ? [candidate.rest] : []),
-      ...lines.slice(candidate.index + 1),
-    ];
-    const parsed = parseAnswerKey(keyLines.join("\n"));
-    if (parsed.found) {
-      return {
-        bodyText: lines.slice(0, candidate.index).join("\n"),
-        keyText: keyLines.join("\n"),
-        found: true,
-      };
-    }
-  }
-
-  if (candidates.length > 0) {
-    const first = candidates.find((c) => c.standalone) ?? candidates[candidates.length - 1]!;
-    const headingLine = lines[first.index] ?? "";
-    if (/^(?:answer\s*key|đáp\s*án|hướng\s*dẫn\s*chấm)\b/i.test(headingLine)) {
-      const keyLines = [
-        ...(first.rest ? [first.rest] : []),
-        ...lines.slice(first.index + 1),
-      ];
-      return {
-        bodyText: lines.slice(0, first.index).join("\n"),
+        bodyText: lines.slice(0, index).join("\n"),
         keyText: keyLines.join("\n"),
         found: true,
       };
@@ -123,14 +157,14 @@ function splitExplanation(rest: string) {
   const explicit = normalized.match(/^(.*?)\s+(?:explanation|giải\s*thích)\s*[:：]\s*(.+)$/i);
   if (explicit) {
     return {
-      answer: explicit[1].trim(),
-      explanation: explicit[2].trim(),
+      answer: explicit[1]!.trim(),
+      explanation: explicit[2]!.trim(),
     };
   }
 
   const dashed = normalized.match(/^(.*?)\s+[–—]\s+(.+)$/);
   if (dashed) {
-    return { answer: dashed[1].trim(), explanation: dashed[2].trim() };
+    return { answer: dashed[1]!.trim(), explanation: dashed[2]!.trim() };
   }
 
   const parenthetical = normalized.match(
@@ -138,8 +172,8 @@ function splitExplanation(rest: string) {
   );
   if (parenthetical) {
     return {
-      answer: parenthetical[1].trim(),
-      explanation: parenthetical[2].trim(),
+      answer: parenthetical[1]!.trim(),
+      explanation: parenthetical[2]!.trim(),
     };
   }
 
@@ -155,8 +189,10 @@ function cleanBilingualAnswer(value: string, hasVietnameseContext: boolean) {
     const leftAscii = /^[\x20-\x7E]+$/.test(left);
     const rightIsVietnamese = VIETNAMESE_CHARS.test(right);
     const rightIsEnglishCode =
-      /^(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO|NG|[A-Z]|[ivx]{1,6})$/i.test(right);
-    if (leftAscii && !rightIsEnglishCode && (rightIsVietnamese || hasVietnameseContext)) {
+      /^(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO|NG|[A-Z]{1,3}|[ivx]{1,6})$/i.test(right);
+    const leftIsEnglishCode =
+      /^(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO|NG|[A-Z]{1,3}|[ivx]{1,6})$/i.test(left);
+    if (leftAscii && !rightIsEnglishCode && (leftIsEnglishCode || rightIsVietnamese || hasVietnameseContext)) {
       return left;
     }
   }
@@ -187,8 +223,8 @@ function splitCompactPairs(line: string) {
   );
   if (matches.length < 2) return [];
   return matches.map((match) => ({
-    number: Number.parseInt(match[1], 10),
-    raw: match[2],
+    number: Number.parseInt(match[1]!, 10),
+    raw: match[2]!,
   }));
 }
 
@@ -204,18 +240,22 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
   let currentNumber: number | null = null;
   let currentExplanation: string[] = [];
 
+  // Entries coming from explicit "Đáp án: X" / "Answer: X" markers always win over
+  // numbered prose lines that merely look answer-ish.
+  const markerEntries = new Map<number, AnswerKeyEntry>();
+
   const flushExplanation = () => {
     if (currentNumber !== null && currentExplanation.length) {
-      const entry = entries.get(currentNumber);
-      if (entry) {
-        entry.explanation = [entry.explanation, ...currentExplanation].filter(Boolean).join("\n");
+      const target = markerEntries.get(currentNumber) ?? entries.get(currentNumber);
+      if (target) {
+        target.explanation = [target.explanation, ...currentExplanation].filter(Boolean).join("\n");
       }
     }
     currentExplanation = [];
   };
 
-  lines.forEach((line) => {
-    if (STANDALONE_KEY_HEADING.test(line)) return;
+  lines.forEach((line, lineIndex) => {
+    if (STRONG_KEY_HEADING.test(line)) return;
     if (/^Questions?\s+\d+/i.test(line)) {
       flushExplanation();
       currentNumber = null;
@@ -233,11 +273,12 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
     }
 
     // Inline answer inside a detailed explanation block: "Đáp án: flower / hoa" or "Kết luận: FALSE."
-    const inlineAnswer = line.match(/^(?:đáp\s*án|answer|kết\s*luận)\s*[:：]\s*(.+)$/i);
+    const inlineAnswer = line.match(ANSWER_MARKER);
     if (inlineAnswer && currentNumber !== null) {
-      const answerVal = cleanBilingualAnswer(inlineAnswer[1], hasVietnameseContext);
-      if (!entries.has(currentNumber) && answerVal && looksLikeAnswer(answerVal)) {
-        entries.set(currentNumber, { raw: answerVal });
+      const answerVal = cleanBilingualAnswer(inlineAnswer[1]!, hasVietnameseContext);
+      // A detailed later key must not overwrite an already-matched simple answer.
+      if (answerVal && looksLikeAnswer(answerVal) && !entries.has(currentNumber) && !markerEntries.has(currentNumber)) {
+        markerEntries.set(currentNumber, { raw: answerVal });
       }
       return;
     }
@@ -251,15 +292,20 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
     const numberOnly = line.match(NUMBER_ONLY);
     if (numberOnly) {
       flushExplanation();
-      currentNumber = Number.parseInt(numberOnly[1], 10);
+      currentNumber = Number.parseInt(numberOnly[1]!, 10);
       return;
     }
 
     const entry = line.match(ENTRY_START);
     if (entry) {
-      const number = Number.parseInt(entry[1], 10);
+      const number = Number.parseInt(entry[1]!, 10);
       const existing = entries.get(number);
-      const isQuestionHeader = looksLikeQuestionPrompt(entry[2]);
+      // A numbered line immediately followed by "Đáp án:" / "Answer:" is the question
+      // statement reprinted above its answer, not the answer itself.
+      const followedByAnswerMarker = lines
+        .slice(lineIndex + 1, lineIndex + 4)
+        .some((next) => ANSWER_MARKER.test(next));
+      const isQuestionHeader = followedByAnswerMarker || looksLikeQuestionPrompt(entry[2]!);
 
       if (isQuestionHeader) {
         flushExplanation();
@@ -267,9 +313,9 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
         return;
       }
 
-      if (looksLikeAnswer(entry[2])) {
+      if (looksLikeAnswer(entry[2]!)) {
         flushExplanation();
-        const parsed = splitExplanation(entry[2]);
+        const parsed = splitExplanation(entry[2]!);
         const cleanedRaw = cleanBilingualAnswer(parsed.answer, hasVietnameseContext);
         if (!existing) {
           entries.set(number, {
@@ -295,6 +341,14 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
   });
 
   flushExplanation();
+
+  markerEntries.forEach((entry, number) => {
+    const existing = entries.get(number);
+    entries.set(number, {
+      raw: entry.raw,
+      explanation: [existing?.explanation, entry.explanation].filter(Boolean).join("\n") || undefined,
+    });
+  });
 
   return { entries, found: entries.size > 0 };
 }
@@ -352,9 +406,30 @@ function extractRoman(value: string) {
   return tokens ?? [];
 }
 
+function matchOption(value: string, options: QuestionOption[] | undefined) {
+  if (!options?.length) return null;
+  const compact = value
+    .replace(/^(?:option|letter|answer|heading|box)\s+/i, "")
+    .replace(/[\s.()\-]/g, "")
+    .toUpperCase();
+  if (!compact || compact.length > 24) return null;
+
+  const direct = options.find(
+    (option) => option.value.replace(/[\s.()\-]/g, "").toUpperCase() === compact,
+  );
+  if (direct) return direct.value;
+
+  const lowered = value.toLowerCase().replace(/[.,;:!?"“”]/g, " ");
+  const byText = options.find(
+    (option) => option.text.length >= 4 && lowered.includes(option.text.toLowerCase()),
+  );
+  return byText?.value ?? null;
+}
+
 export function normalizeAnswer(
   raw: string,
   type: QuestionType,
+  options?: QuestionOption[],
 ): { answer: string[]; mode: AnswerMode } {
   const cleaned = raw
     .replace(/^answer\s*[:：]\s*/i, "")
@@ -362,6 +437,9 @@ export function normalizeAnswer(
     .replace(/^["'“”]+|["'“”]+$/g, "")
     .replace(/\s*\.$/, "")
     .trim();
+
+  const optionMatch = matchOption(cleaned, options);
+  if (optionMatch) return { answer: [optionMatch], mode: "single" };
 
   if (type === "true_false_not_given") {
     const alternatives = splitAlternatives(cleaned).map(normalizeTfng);
@@ -418,16 +496,33 @@ export function applyAnswerKey(
 ): { found: boolean; complete: boolean; missing: number[] } {
   let found = false;
 
-  questions.forEach((question) => {
-    const entry = entries.get(question.number);
-    if (!entry) return;
-    const normalized = normalizeAnswer(entry.raw, question.type);
+  const apply = (question: Question, entry: AnswerKeyEntry) => {
+    const normalized = normalizeAnswer(entry.raw, question.type, question.options);
     if (!normalized.answer.length) return;
     question.answer = normalized.answer;
     question.answerMode = normalized.mode;
     if (entry.explanation) question.officialExplanation = entry.explanation;
     found = true;
+  };
+
+  questions.forEach((question) => {
+    const entry = entries.get(question.number);
+    if (!entry) return;
+    apply(question, entry);
   });
+
+  // Positional fallback: some files number the key 1..N while the paper labels the
+  // questions 15..27 (or vice versa). Only used when nothing at all matched.
+  if (!found && entries.size > 0 && entries.size === questions.length) {
+    const ordered = [...entries.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, entry]) => entry);
+    const sortedQuestions = [...questions].sort((a, b) => a.number - b.number);
+    sortedQuestions.forEach((question, index) => {
+      const entry = ordered[index];
+      if (entry) apply(question, entry);
+    });
+  }
 
   const missing = questions.filter((question) => !question.answer?.length).map((question) => question.number);
   return { found, complete: missing.length === 0, missing };

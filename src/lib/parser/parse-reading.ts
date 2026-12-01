@@ -55,8 +55,12 @@ export function parseReadingDocument(options: ParseReadingOptions): ParsedTest {
   const answerResult = applyAnswerKey(allQuestions, answerKey.entries);
 
   if (answerResult.found && !answerResult.complete) {
+    const missing = answerResult.missing;
+    const listed = missing.length <= 8 ? missing.join(", ") : `${missing.slice(0, 8).join(", ")}…`;
     warnings.add(
-      `Found answers for ${allQuestions.length - answerResult.missing.length}/${allQuestions.length} questions. The test will switch to self-grading mode.`,
+      `Found answers for ${allQuestions.length - missing.length}/${allQuestions.length} questions. Missing answer${
+        missing.length === 1 ? "" : "s"
+      } for question${missing.length === 1 ? "" : "s"} ${listed}. The test will switch to self-grading mode for those.`,
     );
   }
 
