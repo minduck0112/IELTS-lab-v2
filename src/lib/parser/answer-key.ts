@@ -426,7 +426,7 @@ function matchOption(value: string, options: QuestionOption[] | undefined) {
   return byText?.value ?? null;
 }
 
-export function normalizeAnswer(
+function normalizeAnswer(
   raw: string,
   type: QuestionType,
   options?: QuestionOption[],

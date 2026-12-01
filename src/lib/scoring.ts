@@ -105,7 +105,7 @@ export function isQuestionCorrect(question: Question, answer: UserAnswer | undef
   return values[0] === expected[0];
 }
 
-export function getAutoGradeStatus(question: Question, answer: UserAnswer | undefined) {
+function getAutoGradeStatus(question: Question, answer: UserAnswer | undefined) {
   if (!isAnswered(answer)) return "unanswered" as const;
   return isQuestionCorrect(question, answer) ? ("correct" as const) : ("incorrect" as const);
 }
@@ -164,11 +164,6 @@ export function getQuestionStatus(
   const grade = review.grades[question.number];
   if (grade) return grade;
   return isAnswered(answer) ? ("ungraded" as const) : ("unanswered" as const);
-}
-
-export function formatAnswer(answer: UserAnswer | undefined) {
-  if (Array.isArray(answer)) return answer.filter(Boolean).join(", ");
-  return answer?.trim() ?? "";
 }
 
 export function formatCorrectAnswer(question: Question) {

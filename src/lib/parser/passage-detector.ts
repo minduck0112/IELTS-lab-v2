@@ -1,6 +1,6 @@
 import { compactLines, isLikelyHeading } from "./normalize";
 
-export interface PassageDraft {
+interface PassageDraft {
   number: number;
   title: string;
   bodyText: string;
@@ -83,10 +83,6 @@ function parseHeading(line: string) {
     number: Number.parseInt(match[1]!, 10),
     title: rest || "",
   };
-}
-
-function looksLikePassageHeading(line: string) {
-  return Boolean(parseHeading(line));
 }
 
 function findQuestionStart(lines: string[]) {
@@ -266,5 +262,3 @@ export function detectPassages(text: string): PassageDetection {
 
   return { passages: uniqueDrafts, warnings };
 }
-
-export { looksLikePassageHeading };

@@ -378,84 +378,6 @@
   position: relative;
 }
 
-.paneHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 56px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
-  background: #fff;
-  flex: 0 0 auto;
-}
-
-.paneHeaderText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.paneHeaderText > span {
-  color: var(--blue);
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.paneHeaderText > strong {
-  overflow: hidden;
-  color: var(--navy-deep);
-  font-size: 14px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.passageActions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.iconButton {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 31px;
-  height: 31px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.iconButton:hover,
-.iconButtonActive {
-  border-color: var(--line);
-  background: var(--surface-muted);
-  color: var(--navy);
-}
-
-.noteCount {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  border-radius: 8px;
-  background: var(--blue);
-  color: #fff;
-  font-size: 8px;
-  font-weight: 800;
-}
-
 .passageScroll {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -943,22 +865,6 @@
 }
 
 /* Questions */
-
-.paneProgress {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.paneProgress svg {
-  color: var(--green);
-}
 
 .questionsScroll {
   flex: 1;
@@ -1714,15 +1620,6 @@
 
   .timeNotice {
     display: none;
-  }
-
-  .paneHeader {
-    min-height: 48px;
-    padding: 0 14px;
-  }
-
-  .paneHeaderText > strong {
-    font-size: 13px;
   }
 
   .passageScroll {

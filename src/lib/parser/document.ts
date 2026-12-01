@@ -5,7 +5,7 @@ export interface ExtractDocumentOptions {
   onStageChange?: (stage: "parsing" | "ocr") => void;
 }
 
-export function getFileExtension(name: string) {
+function getFileExtension(name: string) {
   return name.split(".").pop()?.toLowerCase() ?? "";
 }
 

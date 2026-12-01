@@ -36,12 +36,6 @@ export function formatDateTime(timestamp: number) {
   }).format(new Date(timestamp));
 }
 
-export function formatDate(timestamp: number) {
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-  }).format(new Date(timestamp));
-}
-
 export function isAnswered(answer: string | string[] | undefined | null) {
   if (Array.isArray(answer)) return answer.some((value) => value.trim().length > 0);
   return Boolean(answer && answer.trim().length > 0);
@@ -54,10 +48,6 @@ export function escapeHtml(value: string) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-export function normalizeWhitespace(value: string) {
-  return value.replace(/\s+/g, " ").trim();
 }
 
 export function clamp(value: number, min: number, max: number) {

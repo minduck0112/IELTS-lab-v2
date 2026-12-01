@@ -38,11 +38,6 @@ export async function getAttempts() {
   return attempts.sort((a, b) => b.submittedAt - a.submittedAt);
 }
 
-export async function getAttempt(id: string) {
-  const db = await getDb();
-  return db.get(HISTORY_STORE, id);
-}
-
 export async function deleteAttempt(id: string) {
   const db = await getDb();
   await db.delete(HISTORY_STORE, id);

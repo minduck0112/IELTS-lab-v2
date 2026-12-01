@@ -4,7 +4,7 @@ import { getTestQuestions } from "@/lib/parser/parse-reading";
 import type { ExamState } from "@/features/reading/store/exam-store";
 import { saveAttempt } from "./db";
 
-export function buildAttemptRecord(state: ExamState): AttemptRecord | null {
+function buildAttemptRecord(state: ExamState): AttemptRecord | null {
   if (!state.test || !state.attemptId || !state.submittedAt) return null;
   const questions = getTestQuestions(state.test, state.selectedPassageIds);
 

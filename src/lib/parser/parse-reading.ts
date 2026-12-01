@@ -101,10 +101,6 @@ export function getTestQuestions(test: ParsedTest, selectedPassageIds: string[])
     .sort((a, b) => a.number - b.number);
 }
 
-export function getPassageQuestions(passage: Passage): Question[] {
-  return collectQuestions(passage.groups).sort((a, b) => a.number - b.number);
-}
-
 function stripExtension(fileName: string) {
   return fileName.replace(/\.[^.]+$/, "").trim() || fileName;
 }
