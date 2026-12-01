@@ -27,7 +27,15 @@ export function Logo({
             boldFont && styles.boldWordmark,
           )}
         >
-          <span className={cn(styles.ieltsMark, allWhite && styles.allWhiteMark)}>MOCK</span>
+          <span
+            className={cn(
+              styles.wordmarkMark,
+              allWhite && styles.allWhiteMark,
+              compact && styles.blackBorder,
+            )}
+          >
+            MOCK
+          </span>
           <span
             className={cn(
               styles.labMark,
