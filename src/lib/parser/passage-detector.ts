@@ -13,7 +13,10 @@ export interface PassageDetection {
 }
 
 const PASSAGE_HEADING =
-  /^\s*(?:(?:IELTS\s+)?(?:ACADEMIC\s+|GENERAL\s+TRAINING\s+)?(?:READING[\s_]+)?PASSAGE|SECTION|BÀI\s+ĐỌC|BÀI)\s+(\d{1,2})\b(?:\s*[:.\-–—_]\s*(.*))?$/i;
+  /^\s*(?:(?:IELTS\s+)?(?:ACADEMIC\s+|GENERAL\s+TRAINING\s+)?(?:READING[\s_]+)?PASSAGE|SECTION|BÀI\s+ĐỌC|BÀI)\s+(\d{1,2})\b\s*(?:[:.\-–—_]\s*)?(.*)$/i;
+
+const PASSAGE_HEADING_TAIL =
+  /^(?:has|have|contains|below|is|are|you|the following|on the following|shows|explains|describes)\b/i;
 
 const RUBRIC_PREAMBLE =
   /^(?:You\s+should\s+spend\b|(?:Questions?\s+\d+(?:\s*[-–—]\s*\d+)?\s*,?\s*)?which\s+(?:is|are)\s+based\s+on\s+(?:Reading\s+)?Passage\b|(?:Reading\s+)?Passage\s+\d+\s+below\b|Time\s*:\s*\d+\s*min)/i;
@@ -26,6 +29,9 @@ const PASSAGE_RUBRIC_SPLIT =
 
 const INSTRUCTION_START =
   /^(?:Do the following|Choose the correct|Choose (?:TWO|THREE|FOUR|ONE)|Complete the|Complete each|Match each|Match the|Answer the questions|Look at the following|Write the correct|Which paragraph|Which section|Using NO MORE THAN|In boxes|NB\s|Questions?\s+\d+)/i;
+
+const PASSAGE_RUBRIC_SENTENCE =
+  /^(?:Reading\s+)?Passage\s+\d+\s*(?:,.*)?\b(?:has|have|contains|is|are|shows|explains|describes)\b/i;
 
 const NUMBERED_QUESTION = /^\s*\d{1,3}\s*[.)]\s+\S/;
 
@@ -44,6 +50,7 @@ function stripPassageBoilerplate(lines: string[]) {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
     if (NON_TITLE_BANNER.test(line)) continue;
+    if (PASSAGE_RUBRIC_SENTENCE.test(line)) continue;
     if (isRubricPreambleAt(lines, index)) {
       // Also drop immediate wrapped continuation like "which are based on Reading Passage 1 below."
       const next = lines[index + 1] ?? "";
@@ -64,11 +71,16 @@ function parseHeading(line: string) {
   const match = line.match(PASSAGE_HEADING);
   if (!match) return null;
   const rest = (match[2] ?? "").trim();
-  if (rest && /^(has|have|contains|below|is|are|you|the following|on the following)\b/i.test(rest)) {
+  if (rest && PASSAGE_HEADING_TAIL.test(rest)) {
+    return null;
+  }
+  // The tail must look like a title. Prose or rubric continuations such as
+  // ", Pollution in the Oceans, has eight paragraphs" never start with a capital.
+  if (rest && !/^[A-ZÀ-Ỹ0-9]/.test(rest)) {
     return null;
   }
   return {
-    number: Number.parseInt(match[1], 10),
+    number: Number.parseInt(match[1]!, 10),
     title: rest || "",
   };
 }
@@ -130,6 +142,55 @@ function findFallbackRubricHeadings(lines: string[]) {
   return found.length >= 2 ? found : [];
 }
 
+function dedupeParagraphs(bodyText: string) {
+  const paragraphs = bodyText
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+  if (paragraphs.length < 2) return bodyText;
+
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  let removed = 0;
+
+  paragraphs.forEach((paragraph) => {
+    const signature = canonicalSignature(paragraph);
+    // Repeat only matters for real paragraphs; short lines (labels, notes) are kept.
+    if (signature.length >= 80) {
+      if (seen.has(signature)) {
+        removed += 1;
+        return;
+      }
+      seen.add(signature);
+    }
+    kept.push(paragraph);
+  });
+
+  if (!removed) return bodyText;
+  return kept.join("\n\n");
+}
+
+function canonicalSignature(text: string) {
+  return text.toLowerCase().replace(/\s+/g, " ").replace(/[^\p{L}\p{N} ]/gu, "").trim();
+}
+
+function dedupePassages(drafts: PassageDraft[]) {
+  const byNumber = new Map<number, PassageDraft>();
+  drafts.forEach((draft) => {
+    const existing = byNumber.get(draft.number);
+    if (!existing) {
+      byNumber.set(draft.number, draft);
+      return;
+    }
+    // The same passage can appear twice in a PDF (e.g. the original followed by a
+    // re-print with the question section). Keep the copy that owns the questions.
+    if (draft.questionText.length > existing.questionText.length) {
+      byNumber.set(draft.number, draft);
+    }
+  });
+  return Array.from(byNumber.values()).sort((a, b) => a.number - b.number);
+}
+
 export function detectPassages(text: string): PassageDetection {
   const lines = compactLines(text);
   const warnings: string[] = [];
@@ -174,13 +235,6 @@ export function detectPassages(text: string): PassageDetection {
     const questionLines = questionStart >= 0 ? sectionLines.slice(questionStart) : [];
     const bodyText = bodyLines.join("\n").trim();
 
-    if (!bodyText) {
-      warnings.push(`Passage ${heading.number} has no reading body text.`);
-    }
-    if (!questionLines.length) {
-      warnings.push(`No questions were detected for Passage ${heading.number}.`);
-    }
-
     const inferredTitle = heading.title || inferTitle(bodyText);
     const cleanedBody =
       !heading.title && inferredTitle && bodyLines[0] === inferredTitle
@@ -190,16 +244,27 @@ export function detectPassages(text: string): PassageDetection {
     drafts.push({
       number: heading.number,
       title: inferredTitle || `Reading Passage ${heading.number}`,
-      bodyText: cleanedBody,
+      bodyText: dedupeParagraphs(cleanedBody),
       questionText: questionLines.join("\n"),
     });
   });
 
-  if (drafts.length > 3) {
-    warnings.push(`Detected ${drafts.length} passages. You can choose which passages to practice before starting.`);
+  const uniqueDrafts = dedupePassages(drafts);
+
+  uniqueDrafts.forEach((draft) => {
+    if (!draft.bodyText.trim()) {
+      warnings.push(`Passage ${draft.number} has no reading body text.`);
+    }
+    if (!draft.questionText.trim()) {
+      warnings.push(`No questions were detected for Passage ${draft.number}.`);
+    }
+  });
+
+  if (uniqueDrafts.length > 3) {
+    warnings.push(`Detected ${uniqueDrafts.length} passages. You can choose which passages to practice before starting.`);
   }
 
-  return { passages: drafts, warnings };
+  return { passages: uniqueDrafts, warnings };
 }
 
 export { looksLikePassageHeading };

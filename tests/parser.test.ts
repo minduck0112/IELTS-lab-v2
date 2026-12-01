@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+﻿import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import mammoth from "mammoth";
 import { mergeParsedTests, parseReadingDocument } from "@/lib/parser/parse-reading";
@@ -487,3 +487,206 @@ describe("parser regression fixes", () => {
   });
 });
 
+describe("robust question detection", () => {
+  it("renumbers body labels that restart at 1 under a Questions 15-21 heading", () => {
+    const text = [
+      "Questions 15-21",
+      "Which paragraph contains the following information?",
+      "1. Recycled fishing nets.",
+      "2. A new kind of ocean drone.",
+      "3. Tourists collecting litter.",
+      "4. Plastic blocking shipping lanes.",
+      "5. Animals eating the waste.",
+      "6. Seaweed travelling by raft.",
+      "7. A damaged breeding ground.",
+    ].join("\n");
+
+    const detected = detectQuestions(text, 2);
+    expect(detected.groups).toHaveLength(1);
+    expect(detected.groups[0]!.questions.map((q) => q.number)).toEqual([
+      15, 16, 17, 18, 19, 20, 21,
+    ]);
+    expect(detected.groups[0]!.questions[0]?.prompt).toBe("Recycled fishing nets.");
+    expect(detected.warnings).toEqual([]);
+  });
+
+  it("detects an answer key introduced only by a repeated Questions heading", () => {
+    const text = [
+      "Questions 15-17",
+      "1. Alpha question?",
+      "2. Beta question?",
+      "3. Gamma question?",
+      "Questions 15-17 - Matching Information",
+      "15. A",
+      "16. C",
+      "17. B",
+    ].join("\n");
+
+    const parts = splitAnswerKey(text);
+    expect(parts.found).toBe(true);
+    expect(parts.bodyText).not.toContain("15. A");
+    const parsed = parseAnswerKey(parts.keyText);
+    expect(parsed.entries.get(15)?.raw).toBe("A");
+    expect(parsed.entries.get(17)?.raw).toBe("B");
+  });
+
+  it("reads answers from repeated question headers followed by Đáp án lines", () => {
+    const key = [
+      "28. There is a double advantage to the new techniques.",
+      "Đáp án: AP / Art Pimms",
+      "Giải thích: AP mentions a double advantage.",
+      "29. Expectations affect the products.",
+      "Đáp án: RH / Rick Hilton",
+      "Vị trí: Paragraph 7",
+      "30. The work is not finished.",
+      "Đáp án: PJ / Paul Jepson",
+    ].join("\n");
+
+    const parsed = parseAnswerKey(key);
+    expect(parsed.entries.get(28)?.raw).toBe("AP");
+    expect(parsed.entries.get(29)?.raw).toBe("RH");
+    expect(parsed.entries.get(30)?.raw).toBe("PJ");
+    expect(parsed.entries.get(28)?.explanation).toContain("double advantage");
+  });
+
+  it("keeps a simple numbered key when a detailed key repeats the same numbers", () => {
+    const parsed = parseAnswerKey(
+      [
+        "1. FALSE",
+        "2. TRUE",
+        "Questions 1-2",
+        "1. The potato started in Europe.",
+        "Đáp án: FALSE / Sai",
+        "Giải thích: Paragraph A says otherwise.",
+        "2. Explorers took it from Peru.",
+        "Đáp án: TRUE / Đúng",
+      ].join("\n"),
+    );
+
+    expect(parsed.entries.get(1)?.raw).toBe("FALSE");
+    expect(parsed.entries.get(2)?.raw).toBe("TRUE");
+    expect(parsed.entries.get(1)?.explanation).toContain("Paragraph A");
+  });
+
+  it("parses initials options and questions packed onto shared lines", () => {
+    const text = [
+      "Questions 28-31",
+      "Look at the statements and the list of people below.",
+      "Match each statement with the correct person.",
+      "List of people  28. There is a double advantage to the new techniques.",
+      "TB Tony Brown  29. End-users affect the products.",
+      "PL Patrick Leahy  30. The work is not finished.",
+      "AP Art Pimms  31. Results have exceeded expectations.",
+    ].join("\n");
+
+    const detected = detectQuestions(text, 3);
+    expect(detected.groups).toHaveLength(1);
+    const group = detected.groups[0]!;
+    expect(group.type).toBe("matching_features");
+    expect(group.options.map((option) => `${option.value}:${option.text}`)).toEqual([
+      "TB:Tony Brown",
+      "PL:Patrick Leahy",
+      "AP:Art Pimms",
+    ]);
+    expect(group.questions.map((q) => q.number)).toEqual([28, 29, 30, 31]);
+    expect(group.questions.map((q) => q.prompt)).toEqual([
+      "There is a double advantage to the new techniques.",
+      "End-users affect the products.",
+      "The work is not finished.",
+      "Results have exceeded expectations.",
+    ]);
+  });
+
+  it("detects TRUE/FALSE/NOT GIVEN from an 'if ...' style rubric", () => {
+    const text = [
+      "Questions 5-7",
+      "Do the following statements agree with the information given in Reading Passage 1?",
+      "TRUE if the statement agrees with the writer's claims",
+      "FALSE if the statement contradicts the writer's claims",
+      "NOT GIVEN if it is impossible to say what the writer thinks about this",
+      "5. Beetles are easy to identify.",
+      "6. Heat treatment damages furniture.",
+      "7. Sprays always work.",
+    ].join("\n");
+
+    const detected = detectQuestions(text, 1);
+    expect(detected.groups[0]!.type).toBe("true_false_not_given");
+    expect(detected.groups[0]!.questions.every((q) => q.options.length === 3)).toBe(true);
+  });
+
+  it("parses bare letter options written inline without punctuation", () => {
+    const text = [
+      "Questions 1-2",
+      "Choose the correct letter, A, B, C or D.",
+      "1. The writer says the beetles are",
+      "A they must be removed quickly B only predators control them C maintenance may remove them D they are here to stay",
+      "2. The best trap uses",
+      "A daylight B a dark place C a warm place D a light source",
+    ].join("\n");
+
+    const detected = detectQuestions(text, 1);
+    expect(detected.groups[0]!.type).toBe("multiple_choice");
+    const questions = detected.groups[0]!.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions[0]?.options.map((o) => o.value)).toEqual(["A", "B", "C", "D"]);
+    expect(questions[0]?.prompt).toBe("The writer says the beetles are");
+    expect(questions[1]?.options[3]?.text).toBe("a light source");
+  });
+
+  it("lifts a shared sentence-ending list printed after the last question", () => {
+    const text = [
+      "Questions 1-3",
+      "Complete each sentence with the correct ending, A-C, below.",
+      "1. One species of beetle may spread",
+      "2. You can detect beetles",
+      "3. You may kill spiders",
+      "A if the building is kept in good condition.",
+      "B if you clog the suspected holes with polish.",
+      "C if the temperature rises above 17° C.",
+    ].join("\n");
+
+    const detected = detectQuestions(text, 1);
+    const group = detected.groups[0]!;
+    expect(group.type).toBe("matching_sentence_endings");
+    expect(group.options.map((o) => o.value)).toEqual(["A", "B", "C"]);
+    expect(group.questions[0]?.options).toHaveLength(3);
+    expect(group.questions[2]?.prompt).toBe("You may kill spiders");
+  });
+
+  it("does not mistake rubric prose for the passage title", () => {
+    const text = [
+      "Passage 2 Cleaner Oceans",
+      "Reading Passage 2, Cleaner Oceans, has eight paragraphs (A-H).",
+      "Paragraph A",
+      "Cleaner Oceans is a long body paragraph about pollution and recycling.",
+      "Questions 15-16",
+      "15. First statement.",
+      "16. Second statement.",
+    ].join("\n");
+
+    const result = detectPassages(text);
+    expect(result.passages[0]?.title).toBe("Cleaner Oceans");
+    expect(result.passages[0]?.bodyText).toContain("long body paragraph");
+    expect(result.passages[0]?.bodyText).not.toContain("has eight paragraphs (A-H)");
+  });
+
+  it("reports which question numbers are missing from a partial answer key", () => {
+    const text = [
+      "READING PASSAGE 1",
+      "Passage Title",
+      "Body paragraph for the test.",
+      "Questions 1-3",
+      "1. First statement.",
+      "2. Second statement.",
+      "3. Third statement.",
+      "Answer key",
+      "1. TRUE",
+      "3. FALSE",
+    ].join("\n");
+
+    const parsed = parseReadingDocument({ text, html: "", fileType: "pdf", fileName: "x.pdf" });
+    expect(parsed.answerKeyFound).toBe(true);
+    expect(parsed.completeAnswerKey).toBe(false);
+    expect(parsed.warnings.join(" ")).toContain("2");
+  });
+});
