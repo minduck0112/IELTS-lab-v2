@@ -17,7 +17,7 @@ export function Logo({
     <Link
       href="/"
       className={cn(styles.logo, compact && styles.logoExam)}
-      aria-label="IELTS Lab – Home"
+      aria-label="Mock Room – Home"
     >
       <span className={cn(styles.text, "logo-text")}>
         <strong
@@ -27,14 +27,14 @@ export function Logo({
             boldFont && styles.boldWordmark,
           )}
         >
-          <span className={cn(styles.ieltsMark, allWhite && styles.allWhiteMark)}>IELTS</span>
+          <span className={cn(styles.mockMark, allWhite && styles.allWhiteMark)}>MOCK</span>
           <span
             className={cn(
-              styles.labMark,
-              (inverted || allWhite) && styles.labMarkInverted,
+              styles.roomMark,
+              (inverted || allWhite) && styles.roomMarkInverted,
             )}
           >
-            Lab
+            Room
           </span>
         </strong>
       </span>

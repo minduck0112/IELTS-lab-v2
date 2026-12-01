@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     "Upload a .doc, .docx or .pdf IELTS Reading test and start a timed computer-based practice session with highlighting, notes and automatic scoring.",
   alternates: { canonical: "/practice" },
   openGraph: {
-    title: "Practice IELTS Reading | IELTS Lab",
+    title: "Practice IELTS Reading | Mock Room",
     description:
       "Upload your own IELTS Reading test and practise in a timed computer-based exam interface.",
     url: "/practice",

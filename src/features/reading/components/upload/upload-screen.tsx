@@ -599,7 +599,7 @@ export function UploadScreen() {
             </nav>
           </div>
           <p className={styles.footerNote}>
-            IELTS Lab is an independent, private practice tool with no ads. It is not affiliated
+            Mock Room is an independent, private practice tool with no ads. It is not affiliated
             with or endorsed by the IELTS partners. IELTS is a registered trade mark of its
             owners.
           </p>

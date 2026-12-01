@@ -33,12 +33,12 @@
   font-family: var(--font-bold);
 }
 
-.boldWordmark .ieltsMark,
-.boldWordmark .labMark {
+.boldWordmark .mockMark,
+.boldWordmark .roomMark {
   font-weight: 900;
 }
 
-.ieltsMark {
+.mockMark {
   color: #e31837;
   font-family: inherit;
   font-size: 27px;
@@ -47,7 +47,7 @@
   line-height: 1;
 }
 
-.labMark {
+.roomMark {
   color: var(--navy-deep);
   font-family: inherit;
   font-size: 22px;
@@ -56,7 +56,7 @@
   line-height: 1;
 }
 
-.labMarkInverted {
+.roomMarkInverted {
   color: #ffffff;
 }
 
@@ -68,20 +68,20 @@
   gap: 5px;
 }
 
-.logoExam .ieltsMark {
+.logoExam .mockMark {
   font-size: 21px;
 }
 
-.logoExam .labMark {
+.logoExam .roomMark {
   font-size: 17.5px;
 }
 
 @media (max-width: 480px) {
-  .ieltsMark {
+  .mockMark {
     font-size: 23px;
   }
 
-  .labMark {
+  .roomMark {
     font-size: 19px;
   }
 }
