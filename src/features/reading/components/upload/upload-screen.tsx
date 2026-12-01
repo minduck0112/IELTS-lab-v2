@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   History,
   Loader2,
+  Monitor,
   PenLine,
   PlayCircle,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
@@ -88,6 +90,7 @@ export function UploadScreen() {
     ? getTestQuestions(currentTest, selectedPassageIds).length
     : 0;
 
+  const [mobileNoticeDismissed, setMobileNoticeDismissed] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [parseProgress, setParseProgress] = useState<{
     current: number;
@@ -272,6 +275,24 @@ export function UploadScreen() {
       <main className={styles.main}>
         <section className={styles.practiceSection}>
           <div className="page-shell">
+            {!mobileNoticeDismissed && (
+              <div className={styles.mobileNotice} role="note">
+                <Monitor size={20} aria-hidden="true" />
+                <p>
+                  <strong>Practice works best on a computer.</strong> The timed exam uses a
+                  split screen for passages and questions, so a larger screen is easier to read
+                  and answer on.
+                </p>
+                <button
+                  type="button"
+                  className={styles.mobileNoticeClose}
+                  onClick={() => setMobileNoticeDismissed(true)}
+                  aria-label="Dismiss notice"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            )}
             {!isReadingView ? (
               <div className={styles.skillsView}>
                 <Breadcrumb />

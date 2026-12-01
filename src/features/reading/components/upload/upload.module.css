@@ -278,6 +278,58 @@
   font-weight: 600;
 }
 
+/* Mobile-only notice */
+
+.mobileNotice {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobileNotice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 14px 12px 14px 16px;
+    border: 1px solid var(--amber-line, #ecd29a);
+    border-left: 4px solid var(--amber);
+    border-radius: 6px;
+    background: var(--amber-soft);
+    color: var(--ink);
+  }
+
+  .mobileNotice > svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--amber);
+  }
+
+  .mobileNotice p {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .mobileNoticeClose {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    margin: -6px 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-soft);
+  }
+
+  .mobileNoticeClose:hover {
+    background: rgba(0, 0, 0, 0.06);
+  }
+}
+
 /* Reading workspace */
 
 .heroLayout {
