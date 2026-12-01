@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "ielts-reading-lab",
+      "name": "mock-room",
       "dependencies": {
         "@google/genai": "^3.6.1",
         "cfb": "^1.2.2",

@@ -171,9 +171,9 @@ const children = [
 ];
 
 const doc = new Document({
-  creator: "IELTS Reading Lab",
+  creator: "MOCK room",
   title: "IELTS Reading Practice Test",
-  description: "Demo test for IELTS Reading Lab",
+  description: "Demo test for MOCK room",
   sections: [{ properties: {}, children }],
 });
 

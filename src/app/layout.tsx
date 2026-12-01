@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: SITE_TITLE,
-    template: "%s | IELTS Lab",
+    template: "%s | MOCK room",
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
         url: "/og-cover.jpg",
         width: 1200,
         height: 630,
-        alt: "IELTS Lab computer-based reading practice",
+        alt: "MOCK room computer-based reading practice",
       },
     ],
   },

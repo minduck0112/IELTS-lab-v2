@@ -4,6 +4,8 @@ export const PASSAGE_MINUTES = 20;
 export const PASSAGE_SECONDS = PASSAGE_MINUTES * 60;
 export const MAX_UPLOAD_MB = 25;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+// Kept as-is after the "MOCK room" rebrand so existing browsers keep
+// their locally stored attempt history.
 export const HISTORY_DB_NAME = "ielts-reading-lab";
 export const HISTORY_STORE = "attempts";
 

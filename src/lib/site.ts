@@ -13,7 +13,7 @@ function resolveSiteUrl(): string {
 }
 
 export const SITE_URL = resolveSiteUrl();
-export const SITE_NAME = "IELTS Lab";
-export const SITE_TITLE = "IELTS Lab – Computer-Based Reading Practice";
+export const SITE_NAME = "MOCK room";
+export const SITE_TITLE = "MOCK room – Computer-Based Reading Practice";
 export const SITE_DESCRIPTION =
   "Free, private IELTS Reading practice in a computer-based exam interface. Upload .doc, .docx or .pdf tests with automatic parsing, timing, scoring and local attempt history.";

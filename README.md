@@ -1,4 +1,4 @@
-# IELTS Reading Lab
+# MOCK room
 
 [![CI](https://github.com/minduck0112/IELTS-lab-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/minduck0112/IELTS-lab-v2/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -98,7 +98,7 @@
    ```
    > **Lưu ý:** `GEMINI_API_KEY` chỉ dùng ở phía server (`/api/pdf/ocr`) cho tính năng nhận diện văn bản từ PDF scan/ảnh. Nếu bạn chỉ dùng file `.doc`, `.docx` hoặc `.pdf` có sẵn lớp text, ứng dụng vẫn hoạt động bình thường mà không cần key này.
 
-   Tuỳ chọn, đặt `NEXT_PUBLIC_SITE_URL` (ví dụ `https://ielts-lab.example.com`) để canonical link, `sitemap.xml` và `robots.txt` dùng đúng domain. Trên Vercel, giá trị này được suy ra tự động từ `VERCEL_PROJECT_PRODUCTION_URL`.
+   Tuỳ chọn, đặt `NEXT_PUBLIC_SITE_URL` (ví dụ `https://mock-room.example.com`) để canonical link, `sitemap.xml` và `robots.txt` dùng đúng domain. Trên Vercel, giá trị này được suy ra tự động từ `VERCEL_PROJECT_PRODUCTION_URL`.
 
 3. **Khởi chạy môi trường phát triển**
    ```bash
