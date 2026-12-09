@@ -267,4 +267,4 @@ export function detectPassages(text: string): PassageDetection {
   return { passages: uniqueDrafts, warnings };
 }
 
-export { looksLikePassageHeading };
+export { looksLikePassageHeading, parseHeading as parsePassageHeading };
