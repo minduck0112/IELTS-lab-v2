@@ -839,20 +839,27 @@ function parseChunk(
     });
   }
 
-  if (firstQuestionIndex < 0) return null;
+  const hasQuestionStart = firstQuestionIndex >= 0;
+  if (!hasQuestionStart && !expectedRange) return null;
+  // No numbered lines but a declared range: keep every line as preamble so the
+  // instruction (and its options) can be used to rebuild the questions below.
+  if (!hasQuestionStart) firstQuestionIndex = expandedLines.length;
 
   // If the first inline blank appeared mid-paragraph on a subsequent line (or skipped earlier expected numbers),
   // pull leading non-instruction prose lines after the last instruction line into questionLines.
-  const firstStart = parseQuestionStart(expandedLines[firstQuestionIndex]!, {
-    allowSpaced: !hasPunctuated,
-    expectedRange,
-  });
+  const firstStart = hasQuestionStart
+    ? parseQuestionStart(expandedLines[firstQuestionIndex]!, {
+        allowSpaced: !hasPunctuated,
+        expectedRange,
+      })
+    : null;
   const skippedEarlierExpected =
     Boolean(expectedRange && firstStart && firstStart.number > expectedRange[0]);
   if (
-    !firstStart ||
-    skippedEarlierExpected ||
-    lineHasInlineBlank(expandedLines[firstQuestionIndex]!, expectedRange)
+    hasQuestionStart &&
+    (!firstStart ||
+      skippedEarlierExpected ||
+      lineHasInlineBlank(expandedLines[firstQuestionIndex]!, expectedRange))
   ) {
     let lastInstructionIdx = -1;
     for (let i = 0; i < firstQuestionIndex; i += 1) {
@@ -924,7 +931,18 @@ function parseChunk(
     }
   }
 
-  if (!blocks.length) return null;
+  let synthesized = false;
+  if (!blocks.length) {
+    // "Choose TWO letters" and diagram-label groups list a number range but no numbered
+    // lines, so rebuild one question per declared number from the group instruction.
+    if (!expectedRange) return null;
+    const fallbackPrompt = instruction.trim() || "Answer the question.";
+    blocks = [];
+    for (let number = expectedRange[0]; number <= expectedRange[1]; number += 1) {
+      blocks.push({ number, lines: [fallbackPrompt] });
+    }
+    synthesized = true;
+  }
 
   const firstBlock = blocks[0]!;
   const firstPrompt = normalizePrompt(firstBlock.lines, firstBlock.number);
@@ -958,6 +976,10 @@ function parseChunk(
     let options = blockOptionList.options;
     let prompt = normalizePrompt(promptLines, block.number);
     let type = groupType;
+
+    // Synthesized groups come from a single instruction ("Choose TWO letters"), where each
+    // declared number is its own single-answer question rather than one multi-select item.
+    if (synthesized && type === "multiple_choice_multi") type = "multiple_choice";
 
     const inline = extractInlineOptions(prompt);
     if (inline && options.length === 0) {
@@ -1003,7 +1025,9 @@ function parseChunk(
     }
 
     const answerMode: AnswerMode =
-      type === "multiple_choice_multi" || (options.length > 0 && selectCount > 1) ? "all" : "single";
+      type === "multiple_choice_multi" || (!synthesized && options.length > 0 && selectCount > 1)
+        ? "all"
+        : "single";
 
     questions.push({
       id: `p${passageNumber}-q${block.number}-${index}`,

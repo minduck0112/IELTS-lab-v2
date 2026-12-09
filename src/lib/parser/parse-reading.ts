@@ -2,8 +2,8 @@ import type { ParsedTest, Passage, Question, QuestionGroup } from "@/lib/types";
 import { countWords, uid } from "@/lib/utils";
 import type { ExtractedDocument } from "./docx";
 import { applyAnswerKey, parseAnswerKey, splitAnswerKey } from "./answer-key";
-import { formatPassageHtml } from "./normalize";
-import { detectPassages } from "./passage-detector";
+import { compactLines, formatPassageHtml } from "./normalize";
+import { detectPassages, parsePassageHeading } from "./passage-detector";
 import { detectQuestions } from "./question-detector";
 
 export interface ParseReadingOptions extends ExtractedDocument {
@@ -15,6 +15,64 @@ function collectQuestions(groups: QuestionGroup[]) {
 }
 
 export function parseReadingDocument(options: ParseReadingOptions): ParsedTest {
+  const text = stripPreviewVersionTail(options.text);
+  const blocks = splitRepeatedPassageBlocks(text);
+  if (blocks.length <= 1) return parseReadingBlock({ ...options, text });
+
+  const parsed: ParsedTest[] = [];
+  let firstError: unknown;
+  for (const block of blocks) {
+    try {
+      parsed.push(parseReadingBlock({ ...options, text: block }));
+    } catch (error) {
+      firstError ??= error;
+    }
+  }
+
+  if (!parsed.length) throw firstError;
+  if (parsed.length === 1) return parsed[0]!;
+  return { ...mergeParsedTests(parsed), fileName: options.fileName };
+}
+
+/**
+ * These compilations append " - Preview version" cheat-sheets that hold answers and
+ * Vietnamese notes but no real question text. Drop that tail so it cannot leak into the
+ * last passage's answer key.
+ */
+function stripPreviewVersionTail(text: string) {
+  const lines = text.split("\n");
+  const index = lines.findIndex((line) =>
+    /^\s*(?:IELTS\s+)?(?:READING\s+)?PASSAGE\s+\d+\s*[-–—]\s*Preview\s+version/i.test(line),
+  );
+  return index < 0 ? text : lines.slice(0, index).join("\n");
+}
+
+/**
+ * Files sometimes bundle several complete tests that reuse the same passage number.
+ * Splitting at each heading keeps every copy instead of deduplicating them by number.
+ */
+function splitRepeatedPassageBlocks(text: string): string[] {
+  const lines = compactLines(text);
+  const headings: Array<{ index: number; number: number }> = [];
+
+  lines.forEach((line, index) => {
+    const heading = parsePassageHeading(line);
+    if (heading) headings.push({ index, number: heading.number });
+  });
+
+  const hasRepeatedNumber =
+    headings.length > 1 &&
+    new Set(headings.map((heading) => heading.number)).size < headings.length;
+  if (!hasRepeatedNumber) return [text];
+
+  return headings.map((heading, index) => {
+    const start = index === 0 ? 0 : heading.index;
+    const end = headings[index + 1]?.index ?? lines.length;
+    return lines.slice(start, end).join("\n");
+  });
+}
+
+function parseReadingBlock(options: ParseReadingOptions): ParsedTest {
   const { text, fileName, fileType } = options;
   const warnings = new Set<string>();
 
@@ -52,7 +110,7 @@ export function parseReadingDocument(options: ParseReadingOptions): ParsedTest {
     );
   }
 
-  const answerResult = applyAnswerKey(allQuestions, answerKey.entries);
+  const answerResult = applyAnswerKey(allQuestions, answerKey.entries, answerKey.positional);
 
   if (answerResult.found && !answerResult.complete) {
     const missing = answerResult.missing;
@@ -122,18 +180,11 @@ export function mergeParsedTests(tests: ParsedTest[]): ParsedTest {
   }
 
   let passageCounter = 0;
-  let maxQuestionNumber = 0;
+  let nextQuestionNumber = 1;
   const mergedPassages: Passage[] = [];
   const mergedWarnings = new Set<string>();
 
   tests.forEach((sourceTest) => {
-    const sourceNumbers = sourceTest.passages
-      .flatMap((passage) => collectQuestions(passage.groups))
-      .map((question) => question.number);
-    const minSourceNumber = sourceNumbers.length ? Math.min(...sourceNumbers) : 1;
-    const needsRenumber = minSourceNumber <= maxQuestionNumber;
-    let nextQuestionNumber = maxQuestionNumber + 1;
-
     sourceTest.warnings.forEach((warning) => {
       mergedWarnings.add(`[${sourceTest.fileName}] ${warning}`);
     });
@@ -146,11 +197,8 @@ export function mergeParsedTests(tests: ParsedTest[]): ParsedTest {
         const newGroupId = `${newPassageId}-group-${groupIndex + 1}`;
         const orderedQuestions = [...group.questions].sort((a, b) => a.number - b.number);
         const newQuestions: Question[] = orderedQuestions.map((question) => {
-          const assignedNumber = needsRenumber ? nextQuestionNumber : question.number;
-          if (needsRenumber) {
-            nextQuestionNumber += 1;
-          }
-          maxQuestionNumber = Math.max(maxQuestionNumber, assignedNumber);
+          const assignedNumber = nextQuestionNumber;
+          nextQuestionNumber += 1;
           return {
             ...question,
             id: `${newPassageId}-q-${assignedNumber}`,

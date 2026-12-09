@@ -9,10 +9,17 @@ export interface AnswerKeyEntry {
 export interface AnswerKeyResult {
   entries: Map<number, AnswerKeyEntry>;
   found: boolean;
+  /** Values from a key whose list numbering restarted (every line printed as "1."). */
+  positional?: string[];
 }
 
 const STRONG_KEY_HEADING =
-  /^(?:answer\s*keys?|answers?|keys?|đáp\s*án|hướng\s*dẫn\s*chấm|lời\s*giải|explanation)s?\s*(?:\(?\s*\d{1,3}\s*[-–—]\s*\d{1,3}\s*\)?)?\s*[:：\-–—]?\s*$/i;
+  /^(?:answer\s*keys?|answers?|keys?|detailed\s+explanations?|đáp\s*án|hướng\s*dẫn\s*chấm|lời\s*giải|explanation)s?\s*(?:\(?\s*\d{1,3}\s*[-–—]\s*\d{1,3}\s*\)?)?\s*[:：\-–—]?\s*$/i;
+
+const QUESTION_ENTRY = /^(?:Question|Câu(?:\s*hỏi)?)\s+(\d{1,3})\s*[:：]\s*(.+)$/i;
+
+const COMPACT_SINGLE_ANSWER =
+  /^(\d{1,3})\s*[.)]?\s*(TRUE|FALSE|NOT\s+GIVEN|YES|NO|NG|[A-Z]|[ivx]{1,6})\s*$/i;
 
 const ANSWER_HEADING_WITH_VALUES = /^(?:answer\s*key|answers?|key|đáp\s*án)\s*[:：\-–—]\s*\S/i;
 
@@ -20,7 +27,7 @@ const ENTRY_START = /^(\d{1,3})\s*(?:[.)\-:]\s*(?![\d,])|[.)\-:]?\s+)(.+)$/;
 const NUMBER_ONLY = /^(\d{1,3})\s*[.)\-:]?\s*$/;
 
 const ANSWER_TOKEN =
-  /^(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO|NG|Y|N|T|F|[A-Z]|x?(?:ix|iv|v?i{0,3}))\b/i;
+  /^(?:(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO|NG|Y|N|T|F|[A-Z]|x?(?:ix|iv|v?i{0,3}))\b|\|)/i;
 
 const VIETNAMESE_CHARS =
   /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
@@ -240,6 +247,20 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
   let currentNumber: number | null = null;
   let currentExplanation: string[] = [];
 
+  // Some keys lost their list numbering and print every entry as "1.". Keep the run in
+  // order so it can still be mapped positionally onto the questions.
+  const positional: string[] = [];
+  let positionalNumber: number | null = null;
+  const noteKeyValue = (number: number, raw: string) => {
+    if (number === positionalNumber) {
+      positional.push(raw);
+    } else {
+      positionalNumber = number;
+      positional.length = 0;
+      positional.push(raw);
+    }
+  };
+
   // Entries coming from explicit "Đáp án: X" / "Answer: X" markers always win over
   // numbered prose lines that merely look answer-ish.
   const markerEntries = new Map<number, AnswerKeyEntry>();
@@ -256,6 +277,24 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
 
   lines.forEach((line, lineIndex) => {
     if (STRONG_KEY_HEADING.test(line)) return;
+
+    // Detailed explanation blocks label entries as "Question 27: B" instead of "27. B".
+    const questionEntry = line.match(QUESTION_ENTRY);
+    if (questionEntry) {
+      flushExplanation();
+      const number = Number.parseInt(questionEntry[1]!, 10);
+      currentNumber = number;
+      const rest = questionEntry[2]!.trim();
+      if (!entries.has(number) && !markerEntries.has(number) && looksLikeAnswer(rest)) {
+        const parsed = splitExplanation(rest);
+        entries.set(number, {
+          raw: cleanBilingualAnswer(parsed.answer, hasVietnameseContext),
+          explanation: parsed.explanation,
+        });
+      }
+      return;
+    }
+
     if (/^Questions?\s+\d+/i.test(line)) {
       flushExplanation();
       currentNumber = null;
@@ -267,7 +306,40 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
       flushExplanation();
       compact.forEach(({ number, raw }) => {
         entries.set(number, { raw: canonicalSpace(raw) });
+        noteKeyValue(number, canonicalSpace(raw));
       });
+      currentNumber = null;
+      return;
+    }
+
+    // A single line can hold a range: "25-26. B, D".
+    const combined = line.match(/^(\d{1,3})\s*[-–—]\s*(\d{1,3})\s*[.):]?\s*(.+)$/);
+    if (combined) {
+      const start = Number.parseInt(combined[1]!, 10);
+      const end = Number.parseInt(combined[2]!, 10);
+      const values = combined[3]!
+        .split(/\s*[,;]\s*/)
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (values.length > 1 && values.length === end - start + 1) {
+        flushExplanation();
+        values.forEach((value, offset) => {
+          if (looksLikeAnswer(value)) {
+            entries.set(start + offset, { raw: canonicalSpace(value) });
+          }
+        });
+        currentNumber = null;
+        return;
+      }
+    }
+
+    const compactSingle = line.match(COMPACT_SINGLE_ANSWER);
+    if (compactSingle) {
+      flushExplanation();
+      const value = canonicalSpace(compactSingle[2]!);
+      const number = Number.parseInt(compactSingle[1]!, 10);
+      entries.set(number, { raw: value });
+      noteKeyValue(number, value);
       currentNumber = null;
       return;
     }
@@ -317,6 +389,7 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
         flushExplanation();
         const parsed = splitExplanation(entry[2]!);
         const cleanedRaw = cleanBilingualAnswer(parsed.answer, hasVietnameseContext);
+        noteKeyValue(number, cleanedRaw);
         if (!existing) {
           entries.set(number, {
             raw: cleanedRaw,
@@ -350,7 +423,11 @@ export function parseAnswerKey(keyText: string): AnswerKeyResult {
     });
   });
 
-  return { entries, found: entries.size > 0 };
+  return {
+    entries,
+    found: entries.size > 0,
+    positional: positional.length > 1 ? positional : undefined,
+  };
 }
 
 function splitAlternatives(value: string) {
@@ -435,6 +512,8 @@ export function normalizeAnswer(
     .replace(/^answer\s*[:：]\s*/i, "")
     .replace(/^đáp\s*án\s*[:：]\s*/i, "")
     .replace(/^["'“”]+|["'“”]+$/g, "")
+    // OCR occasionally turns a capital I into a pipe in answer keys.
+    .replace(/^\|$/, "I")
     .replace(/\s*\.$/, "")
     .trim();
 
@@ -493,6 +572,7 @@ export function normalizeAnswer(
 export function applyAnswerKey(
   questions: Question[],
   entries: Map<number, AnswerKeyEntry>,
+  positional?: string[],
 ): { found: boolean; complete: boolean; missing: number[] } {
   let found = false;
 
@@ -510,6 +590,17 @@ export function applyAnswerKey(
     if (!entry) return;
     apply(question, entry);
   });
+
+  // A key that restarted its numbering on every line still lists values in question order.
+  if (positional && positional.length === questions.length) {
+    [...questions]
+      .sort((a, b) => a.number - b.number)
+      .forEach((question, index) => {
+        if (question.answer?.length) return;
+        const raw = positional[index];
+        if (raw) apply(question, { raw });
+      });
+  }
 
   // Positional fallback: some files number the key 1..N while the paper labels the
   // questions 15..27 (or vice versa). Only used when nothing at all matched.

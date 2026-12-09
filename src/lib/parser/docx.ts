@@ -1,4 +1,5 @@
 import type { DocumentFileType } from "@/lib/types";
+import { extractDocxNumberedText } from "./docx-numbering";
 import { normalizeDocumentText, textToHtml } from "./normalize";
 
 export interface ExtractedDocument {
@@ -68,17 +69,19 @@ export async function parseDocx(buffer: ArrayBuffer): Promise<ExtractedDocument>
 
   let raw: { value: string };
   let html: { value: string };
+  let numberedText = "";
 
   try {
     [raw, html] = await Promise.all([
       mammoth.extractRawText({ arrayBuffer: buffer }),
       mammoth.convertToHtml({ arrayBuffer: buffer }, options),
     ]);
+    numberedText = await extractDocxNumberedText(buffer).catch(() => "");
   } catch {
     throw new Error("Unable to read this .docx file. It may be corrupted or password-protected.");
   }
 
-  const normalized = normalizeDocumentText(raw.value);
+  const normalized = normalizeDocumentText(numberedText || raw.value);
   if (normalized.length < 20) {
     throw new Error("This .docx file does not contain enough text content to build a test.");
   }
