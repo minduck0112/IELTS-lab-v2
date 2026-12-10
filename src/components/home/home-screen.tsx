@@ -29,7 +29,7 @@ export function HomeScreen() {
               </h1>
 
               <div className={styles.actionRow}>
-                <Link href="/practice" className={styles.startBox}>
+                <Link href="/practice?skill=reading" className={styles.startBox}>
                   <span>Start Practicing</span>
                   <MoveRight
                     size={26}

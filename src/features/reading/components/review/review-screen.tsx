@@ -146,7 +146,7 @@ export function ReviewScreen() {
           <Button
             variant="brand"
             size="lg"
-            onClick={() => router.push("/practice")}
+            onClick={() => router.push("/practice?skill=reading")}
             iconLeft={<ArrowLeft size={16} />}
           >
             Go to Practice
@@ -363,7 +363,7 @@ export function ReviewScreen() {
             <Button
               variant="brand"
               size="lg"
-              onClick={() => router.push("/practice")}
+              onClick={() => router.push("/practice?skill=reading")}
               iconRight={<ArrowRight size={16} />}
             >
               Start new test

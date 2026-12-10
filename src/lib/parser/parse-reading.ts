@@ -171,11 +171,14 @@ function isGenericPassageTitle(title: string) {
   return !title.trim() || /^(?:reading\s+)?passage\s+\d+$/i.test(title.trim());
 }
 
-export function mergeParsedTests(tests: ParsedTest[]): ParsedTest {
+export function mergeParsedTests(
+  tests: ParsedTest[],
+  options: { renumberSingle?: boolean } = {},
+): ParsedTest {
   if (tests.length === 0) {
     throw new Error("At least 1 test is required to merge.");
   }
-  if (tests.length === 1) {
+  if (tests.length === 1 && !options.renumberSingle) {
     return tests[0]!;
   }
 
@@ -244,11 +247,12 @@ export function mergeParsedTests(tests: ParsedTest[]): ParsedTest {
 
   const totalQuestions = mergedPassages.flatMap((passage) => collectQuestions(passage.groups)).length;
   const firstBase = stripExtension(tests[0]!.fileName);
-  const secondBase = stripExtension(tests[1]!.fileName);
   const mergedFileName =
-    tests.length === 2
-      ? `${firstBase} + ${secondBase}`
-      : `Merged ${tests.length} tests (${firstBase} + ${tests.length - 1} more)`;
+    tests.length === 1
+      ? firstBase
+      : tests.length === 2
+        ? `${firstBase} + ${stripExtension(tests[1]!.fileName)}`
+        : `Merged ${tests.length} tests (${firstBase} + ${tests.length - 1} more)`;
 
   return {
     id: uid("test"),
@@ -261,4 +265,49 @@ export function mergeParsedTests(tests: ParsedTest[]): ParsedTest {
     warnings: Array.from(mergedWarnings),
     parsedAt: Date.now(),
   };
+}
+
+export interface PassageSelection {
+  test: ParsedTest;
+  passageId: string;
+}
+
+/**
+ * Builds one practice test from hand-picked passages, in the order given. The passages may
+ * come from different uploaded files. Questions are always renumbered from 1 so a single
+ * passage taken from the middle of a file still starts at Question 1.
+ */
+export function composeTestFromPassages(selections: PassageSelection[]): ParsedTest {
+  if (selections.length === 0) {
+    throw new Error("Select at least 1 passage.");
+  }
+
+  const pieces: ParsedTest[] = selections.map(({ test, passageId }) => {
+    const passage = test.passages.find((item) => item.id === passageId);
+    if (!passage) {
+      throw new Error(`Passage ${passageId} was not found in ${test.fileName}.`);
+    }
+    const questions = getPassageQuestions(passage);
+    const keyed = questions.filter((question) => question.answer?.length).length;
+    return {
+      ...test,
+      id: uid("piece"),
+      passages: [passage],
+      totalQuestions: questions.length,
+      answerKeyFound: keyed > 0,
+      completeAnswerKey: questions.length > 0 && keyed === questions.length,
+    };
+  });
+
+  const merged = mergeParsedTests(pieces, { renumberSingle: true });
+
+  const bases = Array.from(new Set(selections.map(({ test }) => stripExtension(test.fileName))));
+  const fileName =
+    bases.length === 1
+      ? bases[0]!
+      : bases.length === 2
+        ? `${bases[0]} + ${bases[1]}`
+        : `${bases[0]} + ${bases.length - 1} more`;
+
+  return { ...merged, fileName };
 }

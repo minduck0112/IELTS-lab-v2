@@ -296,7 +296,7 @@ export function ExamScreen() {
         </div>
         <h1>No active test found</h1>
         <p>Upload a .doc, .docx, or .pdf file to start a new Reading test.</p>
-        <Button onClick={() => router.push("/practice")} iconLeft={<ArrowLeft size={16} />}>
+        <Button onClick={() => router.push("/practice?skill=reading")} iconLeft={<ArrowLeft size={16} />}>
           Back to Practice
         </Button>
       </div>
@@ -393,14 +393,14 @@ export function ExamScreen() {
         open={readyPromptOpen}
         title="Ready to start your Reading test?"
         description="The countdown timer is paused until you click Start Test."
-        onClose={() => router.push("/practice")}
+        onClose={() => router.push("/practice?skill=reading")}
         closeOnBackdrop={false}
         size="sm"
         footer={
           <>
             <Button
               variant="secondary"
-              onClick={() => router.push("/practice")}
+              onClick={() => router.push("/practice?skill=reading")}
               iconLeft={<ArrowLeft size={15} />}
             >
               Back to Practice
