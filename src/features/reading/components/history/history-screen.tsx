@@ -166,7 +166,7 @@ export function HistoryScreen() {
               <Button
                 variant="brand"
                 size="lg"
-                onClick={() => router.push("/practice")}
+                onClick={() => router.push("/practice?skill=reading")}
                 iconRight={<ArrowRight size={16} />}
               >
                 Start your first test

@@ -12,9 +12,11 @@
 }
 
 .panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-height: min(760px, calc(100vh - 48px));
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -34,7 +36,13 @@
   max-width: 760px;
 }
 
+.xl {
+  max-width: 1040px;
+  max-height: min(860px, calc(100vh - 48px));
+}
+
 .header {
+  flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -76,10 +84,14 @@
 }
 
 .body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 20px 24px;
+  overflow-y: auto;
 }
 
 .footer {
+  flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
   gap: 10px;

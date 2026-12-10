@@ -2,6 +2,8 @@ import type { QuestionType } from "@/lib/types";
 
 export const PASSAGE_MINUTES = 20;
 export const PASSAGE_SECONDS = PASSAGE_MINUTES * 60;
+/** A full IELTS Reading test has three passages (60 minutes). */
+export const MAX_PASSAGES_PER_TEST = 3;
 export const MAX_UPLOAD_MB = 25;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 // Kept as-is after the "MOCK room" rebrand so existing browsers keep

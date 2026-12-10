@@ -1,17 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
+  FilePlus2,
+  FileText,
   History,
+  ListChecks,
   Loader2,
   Monitor,
   PenLine,
   PlayCircle,
+  Trash2,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -19,16 +23,20 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { SiteHeader } from "@/components/site-header";
 import { extractDocument } from "@/lib/parser/document";
-import { getTestQuestions, parseReadingDocument } from "@/lib/parser/parse-reading";
+import {
+  composeTestFromPassages,
+  getTestQuestions,
+  parseReadingDocument,
+} from "@/lib/parser/parse-reading";
+import { MAX_PASSAGES_PER_TEST } from "@/lib/constants";
 import type { ParsedTest } from "@/lib/types";
 import { useExamStore } from "@/features/reading/store/exam-store";
 import { formatDuration } from "@/lib/utils";
 import { Dropzone } from "./dropzone";
-import { MultiFilePanel, type MultiFileMode } from "./multi-file-panel";
-import { ParsePreview } from "./parse-preview";
+import { buildPickerEntries, ReadingPickerModal } from "./reading-picker-modal";
 import styles from "./upload.module.css";
 
-type Phase = "idle" | "parsing" | "preview" | "multi";
+type Phase = "idle" | "parsing" | "loaded";
 
 const STEPS = [
   {
@@ -37,9 +45,9 @@ const STEPS = [
       "Add a .doc, .docx or .pdf file. Multi-column layouts are put in reading order, and scanned pages are read with OCR.",
   },
   {
-    title: "Check the test structure",
+    title: "Choose up to 3 readings",
     description:
-      "Review the passages, question counts and answer keys we detect, or combine several files into one test.",
+      "See every reading we found with its question count, answers and explanations, then pick the ones you want to take.",
   },
   {
     title: "Practise and get your score",
@@ -99,10 +107,8 @@ export function UploadScreen() {
     stage: "parsing" | "ocr";
   } | null>(null);
   const [uploadedTests, setUploadedTests] = useState<ParsedTest[]>([]);
-  const [selectedMergeIds, setSelectedMergeIds] = useState<string[]>([]);
-  const [multiMode, setMultiMode] = useState<MultiFileMode>("merge");
-  const [inspectingTest, setInspectingTest] = useState<ParsedTest | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fileErrors, setFileErrors] = useState<Array<{ fileName: string; message: string }>>([]);
 
@@ -110,17 +116,20 @@ export function UploadScreen() {
     router.push("/practice?skill=reading", { scroll: false });
   };
 
+  const readingCount = useMemo(
+    () => uploadedTests.reduce((sum, test) => sum + test.passages.length, 0),
+    [uploadedTests],
+  );
+
   const handleFiles = async (files: File[], append = false) => {
     if (!files.length) return;
     setError(null);
-    if (!append) {
-      setFileErrors([]);
-    }
+    if (!append) setFileErrors([]);
     setPhase("parsing");
 
     const baseTests = append ? [...uploadedTests] : [];
-    const baseMergeIds = append ? [...selectedMergeIds] : [];
     const batchErrors: Array<{ fileName: string; message: string }> = append ? [...fileErrors] : [];
+    const added: ParsedTest[] = [];
 
     for (let index = 0; index < files.length; index += 1) {
       const file = files[index]!;
@@ -138,7 +147,7 @@ export function UploadScreen() {
         });
         const test = parseReadingDocument({ ...document, fileName: file.name });
         baseTests.push(test);
-        baseMergeIds.push(test.id);
+        added.push(test);
       } catch (cause) {
         const message =
           cause instanceof Error ? cause.message : "Unable to read file. Please try again.";
@@ -148,12 +157,11 @@ export function UploadScreen() {
 
     setParseProgress(null);
     setUploadedTests(baseTests);
-    setSelectedMergeIds(baseMergeIds);
     setFileErrors(batchErrors);
 
     if (baseTests.length === 0) {
-      setInspectingTest(null);
-      setSelectedIds([]);
+      setSelection([]);
+      setPickerOpen(false);
       setError(
         batchErrors.length === 1
           ? batchErrors[0]!.message
@@ -163,110 +171,96 @@ export function UploadScreen() {
       return;
     }
 
-    if (baseTests.length === 1) {
-      const only = baseTests[0]!;
-      setInspectingTest(only);
-      setSelectedIds(only.passages.map((passage) => passage.id));
-      setPhase("preview");
-      if (batchErrors.length > 0) {
-        setError(batchErrors.map((e) => `${e.fileName}: ${e.message}`).join(" · "));
-      }
-      return;
-    }
-
-    setInspectingTest(null);
-    setPhase("multi");
+    // Keep any readings already chosen; otherwise pre-select the first few from the new files.
+    setSelection((current) => {
+      if (current.length > 0) return current;
+      return buildPickerEntries(added.length ? added : baseTests)
+        .slice(0, MAX_PASSAGES_PER_TEST)
+        .map((entry) => entry.key);
+    });
+    setPhase("loaded");
+    if (added.length > 0) setPickerOpen(true);
   };
 
   const reset = () => {
     setPhase("idle");
     setUploadedTests([]);
-    setSelectedMergeIds([]);
-    setInspectingTest(null);
-    setSelectedIds([]);
+    setSelection([]);
+    setPickerOpen(false);
     setError(null);
     setFileErrors([]);
     setParseProgress(null);
   };
 
-  const togglePassage = (passageId: string) => {
-    setSelectedIds((current) =>
-      current.includes(passageId)
-        ? current.filter((id) => id !== passageId)
-        : [...current, passageId],
-    );
-  };
-
-  const startInspecting = () => {
-    if (!inspectingTest || !selectedIds.length) return;
-    beginTest(inspectingTest, selectedIds);
-    router.push("/exam");
-  };
-
-  const handleToggleMerge = (testId: string) => {
-    setSelectedMergeIds((current) =>
-      current.includes(testId) ? current.filter((id) => id !== testId) : [...current, testId],
-    );
-  };
-
-  const handleMoveTest = (testId: string, direction: "up" | "down") => {
-    setUploadedTests((current) => {
-      const index = current.findIndex((item) => item.id === testId);
-      if (index < 0) return current;
-      const targetIndex = direction === "up" ? index - 1 : index + 1;
-      if (targetIndex < 0 || targetIndex >= current.length) return current;
-      const copy = [...current];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(targetIndex, 0, moved!);
-      return copy;
-    });
-  };
-
   const handleRemoveTest = (testId: string) => {
     const nextTests = uploadedTests.filter((item) => item.id !== testId);
-    const nextMergeIds = selectedMergeIds.filter((id) => id !== testId);
-    setUploadedTests(nextTests);
-    setSelectedMergeIds(nextMergeIds);
-
     if (nextTests.length === 0) {
       reset();
       return;
     }
-    if (nextTests.length === 1) {
-      const only = nextTests[0]!;
-      setInspectingTest(only);
-      setSelectedIds(only.passages.map((p) => p.id));
-      setPhase("preview");
-    }
+    setUploadedTests(nextTests);
+    setSelection((current) => current.filter((key) => !key.startsWith(`${testId}::`)));
   };
 
-  const handleInspectTest = (test: ParsedTest) => {
-    setInspectingTest(test);
-    setSelectedIds(test.passages.map((p) => p.id));
-    setPhase("preview");
-  };
-
-  const handleStartSingle = (test: ParsedTest) => {
-    if (test.passages.length > 3) {
-      handleInspectTest(test);
-      return;
-    }
+  const handleStart = () => {
+    const byKey = new Map(buildPickerEntries(uploadedTests).map((entry) => [entry.key, entry]));
+    const picked = selection
+      .map((key) => byKey.get(key))
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+    if (!picked.length) return;
+    const composed = composeTestFromPassages(
+      picked.map((entry) => ({ test: entry.test, passageId: entry.passage.id })),
+    );
     beginTest(
-      test,
-      test.passages.map((p) => p.id),
+      composed,
+      composed.passages.map((passage) => passage.id),
     );
     router.push("/exam");
   };
 
-  const handleStartMerged = (merged: ParsedTest) => {
-    beginTest(
-      merged,
-      merged.passages.map((p) => p.id),
-    );
-    router.push("/exam");
-  };
+  const parsingLabel = parseProgress
+    ? `${parseProgress.stage === "ocr" ? "Running text recognition (OCR)" : "Reading"} ${parseProgress.fileName}${parseProgress.total > 1 ? ` (${parseProgress.current}/${parseProgress.total})` : ""}…`
+    : null;
 
   const hasActiveExam = hydrated && currentTest && !submittedAt;
+
+  const sessionBanner = hasActiveExam ? (
+    <div className={styles.resumeBanner}>
+      <div className={styles.resumeIcon}>
+        <PlayCircle size={20} />
+      </div>
+      <div className={styles.resumeInfo}>
+        <strong>Reading test in progress</strong>
+        <span>
+          {currentTest.fileName} · {formatDuration(durationSeconds)}
+        </span>
+      </div>
+      <Button variant="brand" size="sm" onClick={() => router.push("/exam")}>
+        Resume
+      </Button>
+    </div>
+  ) : hydrated && currentTest && submittedAt ? (
+    <div className={styles.submittedBanner}>
+      <div className={styles.submittedIcon}>
+        <CheckCircle2 size={19} />
+      </div>
+      <div>
+        <strong>
+          Latest Reading test: {currentScore}/{currentTotal}
+        </strong>
+        <span>Review your answers or open attempt history.</span>
+      </div>
+      <div className={styles.submittedActions}>
+        <button type="button" onClick={() => router.push("/review")}>
+          Review
+        </button>
+        <button type="button" onClick={() => router.push("/history")}>
+          <History size={14} />
+          History
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div className={styles.pageRoot}>
@@ -303,52 +297,9 @@ export function UploadScreen() {
                     Upload your own test papers and practise in a timed, computer-based exam
                     screen with automatic scoring.
                   </p>
-                  <nav className={styles.jumpNav} aria-label="Jump to section">
-                    <span>Jump to section</span>
-                    <a href="#skills">Choose a skill</a>
-                    <a href="#how-it-works">How it works</a>
-                  </nav>
                 </div>
 
-                {hasActiveExam && (
-                  <div className={styles.resumeBanner}>
-                    <div className={styles.resumeIcon}>
-                      <PlayCircle size={20} />
-                    </div>
-                    <div className={styles.resumeInfo}>
-                      <strong>Reading test in progress</strong>
-                      <span>
-                        {currentTest.fileName} · {formatDuration(durationSeconds)}
-                      </span>
-                    </div>
-                    <Button variant="brand" size="sm" onClick={() => router.push("/exam")}>
-                      Resume Reading
-                    </Button>
-                  </div>
-                )}
-
-                {hydrated && currentTest && submittedAt && (
-                  <div className={styles.submittedBanner}>
-                    <div className={styles.submittedIcon}>
-                      <CheckCircle2 size={19} />
-                    </div>
-                    <div>
-                      <strong>
-                        Latest Reading test submitted: {currentScore}/{currentTotal}
-                      </strong>
-                      <span>Review your answers or open attempt history.</span>
-                    </div>
-                    <div className={styles.submittedActions}>
-                      <button type="button" onClick={() => router.push("/review")}>
-                        Review
-                      </button>
-                      <button type="button" onClick={() => router.push("/history")}>
-                        <History size={14} />
-                        History
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {sessionBanner}
 
                 <div className={styles.skillGrid} id="skills">
                   <article className={styles.skillCard}>
@@ -434,45 +385,7 @@ export function UploadScreen() {
                         <p>.doc, .docx or .pdf</p>
                       </div>
 
-                      {hasActiveExam && (
-                        <div className={styles.resumeCard}>
-                          <div className={styles.resumeIcon}>
-                            <PlayCircle size={20} />
-                          </div>
-                          <div className={styles.resumeInfo}>
-                            <strong>Test in progress</strong>
-                            <span>
-                              {currentTest.fileName} · {formatDuration(durationSeconds)}
-                            </span>
-                          </div>
-                          <Button variant="brand" size="sm" onClick={() => router.push("/exam")}>
-                            Resume
-                          </Button>
-                        </div>
-                      )}
-
-                      {hydrated && currentTest && submittedAt && (
-                        <div className={styles.submittedCard}>
-                          <div className={styles.submittedIcon}>
-                            <CheckCircle2 size={19} />
-                          </div>
-                          <div>
-                            <strong>
-                              Latest test submitted: {currentScore}/{currentTotal}
-                            </strong>
-                            <span>Review your answers or open attempt history.</span>
-                          </div>
-                          <div className={styles.submittedActions}>
-                            <button type="button" onClick={() => router.push("/review")}>
-                              Review
-                            </button>
-                            <button type="button" onClick={() => router.push("/history")}>
-                              <History size={14} />
-                              History
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      {phase === "idle" && sessionBanner}
 
                       {phase === "parsing" && (
                         <div className={styles.parsing}>
@@ -511,46 +424,94 @@ export function UploadScreen() {
                         </>
                       )}
 
-                      {phase === "preview" && inspectingTest && (
-                        <>
+                      {phase === "loaded" && uploadedTests.length > 0 && (
+                        <div className={styles.loaded}>
                           {error && (
                             <div className={styles.error} role="alert">
                               <TriangleAlert size={17} />
                               <span>{error}</span>
                             </div>
                           )}
-                          <ParsePreview
-                            test={inspectingTest}
-                            selectedIds={selectedIds}
-                            onToggle={togglePassage}
-                            onStart={startInspecting}
-                            onReset={reset}
-                            onAddFiles={(files) => void handleFiles(files, true)}
-                            onBackToList={
-                              uploadedTests.length >= 2 ? () => setPhase("multi") : undefined
-                            }
-                            listCount={uploadedTests.length}
-                          />
-                        </>
-                      )}
+                          {fileErrors.length > 0 && (
+                            <div className={styles.error} role="alert">
+                              <TriangleAlert size={17} />
+                              <span>
+                                {fileErrors.map((e) => `${e.fileName}: ${e.message}`).join(" · ")}
+                              </span>
+                              <button
+                                type="button"
+                                className={styles.inlineDismiss}
+                                onClick={() => setFileErrors([])}
+                                aria-label="Dismiss"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          )}
 
-                      {phase === "multi" && uploadedTests.length >= 2 && (
-                        <MultiFilePanel
-                          tests={uploadedTests}
-                          selectedMergeIds={selectedMergeIds}
-                          mode={multiMode}
-                          fileErrors={fileErrors}
-                          onDismissErrors={() => setFileErrors([])}
-                          onModeChange={setMultiMode}
-                          onToggleMerge={handleToggleMerge}
-                          onMoveTest={handleMoveTest}
-                          onRemoveTest={handleRemoveTest}
-                          onAddFiles={(files) => void handleFiles(files, true)}
-                          onInspectTest={handleInspectTest}
-                          onStartSingle={handleStartSingle}
-                          onStartMerged={handleStartMerged}
-                          onResetAll={reset}
-                        />
+                          <ul className={styles.loadedList}>
+                            {uploadedTests.map((test) => (
+                              <li key={test.id} className={styles.loadedRow}>
+                                <FileText size={18} aria-hidden="true" />
+                                <div>
+                                  <strong>{test.fileName}</strong>
+                                  <span>
+                                    {test.passages.length}{" "}
+                                    {test.passages.length === 1 ? "reading" : "readings"} ·{" "}
+                                    {test.totalQuestions} questions
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className={styles.iconActionDanger}
+                                  onClick={() => handleRemoveTest(test.id)}
+                                  aria-label={`Remove ${test.fileName}`}
+                                  title="Remove file"
+                                >
+                                  <X size={14} />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+
+                          <p className={styles.loadedSummary}>
+                            {selection.length > 0
+                              ? `${selection.length} of ${readingCount} readings selected`
+                              : `${readingCount} readings found. None selected yet.`}
+                          </p>
+
+                          <Button
+                            variant="brand"
+                            size="lg"
+                            className={styles.loadedCta}
+                            onClick={() => setPickerOpen(true)}
+                            iconLeft={<ListChecks size={17} />}
+                          >
+                            Choose readings (up to {MAX_PASSAGES_PER_TEST})
+                          </Button>
+
+                          <div className={styles.loadedSecondary}>
+                            <label className={styles.addMoreButton}>
+                              <FilePlus2 size={14} />
+                              Add files
+                              <input
+                                type="file"
+                                multiple
+                                hidden
+                                accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"
+                                onChange={(event) => {
+                                  const files = Array.from(event.target.files ?? []);
+                                  if (files.length) void handleFiles(files, true);
+                                  event.target.value = "";
+                                }}
+                              />
+                            </label>
+                            <button className={styles.changeFile} onClick={reset} type="button">
+                              <Trash2 size={13} />
+                              Start over
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -587,6 +548,19 @@ export function UploadScreen() {
           </div>
         </section>
       </main>
+
+      <ReadingPickerModal
+        open={pickerOpen && uploadedTests.length > 0}
+        tests={uploadedTests}
+        selection={selection}
+        onSelectionChange={setSelection}
+        onClose={() => setPickerOpen(false)}
+        onStart={handleStart}
+        onAddFiles={(files) => void handleFiles(files, true)}
+        onRemoveTest={handleRemoveTest}
+        onClearAll={reset}
+        busyLabel={phase === "parsing" ? parsingLabel : null}
+      />
 
       <footer className={styles.footer}>
         <div className={`page-shell ${styles.footerInner}`}>

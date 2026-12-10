@@ -1,7 +1,11 @@
 ﻿import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import mammoth from "mammoth";
-import { mergeParsedTests, parseReadingDocument } from "@/lib/parser/parse-reading";
+import {
+  composeTestFromPassages,
+  mergeParsedTests,
+  parseReadingDocument,
+} from "@/lib/parser/parse-reading";
 import { parseAnswerKey, splitAnswerKey } from "@/lib/parser/answer-key";
 import { cleanWordText } from "@/lib/parser/legacy-doc";
 import { detectPassages } from "@/lib/parser/passage-detector";
@@ -484,6 +488,51 @@ describe("parser regression fixes", () => {
     expect(merged.passages[1]?.groups[0]?.rangeEnd).toBe(4);
     expect(merged.passages[2]?.groups[0]?.rangeStart).toBe(5);
     expect(merged.passages[2]?.groups[0]?.rangeEnd).toBe(6);
+  });
+});
+
+describe("composeTestFromPassages", () => {
+  const make = (name: string, answer: string) =>
+    parseReadingDocument({
+      text: [
+        "READING PASSAGE 1",
+        `Passage ${name}`,
+        `${name} body paragraph.`,
+        "Questions 1–2",
+        `1. ${name} statement one.`,
+        `2. ${name} statement two.`,
+        "Answer key",
+        `1. ${answer}`,
+        `2. ${answer}`,
+      ].join("\n"),
+      html: "",
+      fileType: "docx",
+      fileName: `${name}.docx`,
+    });
+
+  it("renumbers a single picked passage from 1 and recomputes the answer-key flags", () => {
+    const a = make("Alpha", "TRUE");
+    const test = composeTestFromPassages([{ test: a, passageId: a.passages[0]!.id }]);
+    expect(test.passages).toHaveLength(1);
+    expect(test.fileName).toBe("Alpha");
+    expect(test.completeAnswerKey).toBe(true);
+    const nums = test.passages[0]!.groups.flatMap((g) => g.questions.map((q) => q.number));
+    expect(nums).toEqual([1, 2]);
+  });
+
+  it("combines passages from different files in the order selected", () => {
+    const a = make("Alpha", "TRUE");
+    const b = make("Beta", "FALSE");
+    const test = composeTestFromPassages([
+      { test: b, passageId: b.passages[0]!.id },
+      { test: a, passageId: a.passages[0]!.id },
+    ]);
+    expect(test.passages.map((p) => p.title)).toEqual(["Passage Beta", "Passage Alpha"]);
+    expect(test.totalQuestions).toBe(4);
+    expect(test.fileName).toBe("Beta + Alpha");
+    const qs = test.passages.flatMap((p) => p.groups.flatMap((g) => g.questions));
+    expect(qs.map((q) => q.number)).toEqual([1, 2, 3, 4]);
+    expect(qs[0]!.answer).toEqual(["FALSE"]);
   });
 });
 

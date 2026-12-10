@@ -4,6 +4,7 @@ import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 
 import Link from "next/link";
 import { BookOpenCheck, ChevronDown, History, Menu, MoveRight, PenLine, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { useExamStore } from "@/features/reading/store/exam-store";
 import { cn } from "@/lib/utils";
 import styles from "./site-header.module.css";
 
@@ -22,6 +23,11 @@ export function SiteHeader({
   const pointerRef = useRef({ x: 0, y: 0 });
 
   const isHome = active === "home";
+  const hasActiveExam = useExamStore(
+    (state) => state.hydrated && Boolean(state.test) && !state.submittedAt,
+  );
+  const ctaHref = hasActiveExam ? "/exam" : "/practice?skill=reading";
+  const ctaLabel = hasActiveExam ? "Resume test" : "Start Practicing";
 
   const handleHeaderMouseMove = (event: ReactMouseEvent<HTMLElement>) => {
     pointerRef.current = { x: event.clientX, y: event.clientY };
@@ -220,8 +226,8 @@ export function SiteHeader({
         </nav>
 
         <div className={styles.ctaWrap}>
-          <Link href="/practice" className={styles.ctaButton}>
-            <span>Start Practicing</span>
+          <Link href={ctaHref} className={styles.ctaButton}>
+            <span>{ctaLabel}</span>
             <MoveRight size={22} strokeWidth={2.2} className={styles.ctaArrow} aria-hidden="true" />
           </Link>
         </div>
@@ -335,11 +341,11 @@ export function SiteHeader({
 
               <div className={styles.mobileCtaSection}>
                 <Link
-                  href="/practice"
+                  href={ctaHref}
                   className={styles.mobileCtaButton}
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <span>Start Practicing</span>
+                  <span>{ctaLabel}</span>
                   <MoveRight size={20} strokeWidth={2.2} aria-hidden="true" />
                 </Link>
               </div>
